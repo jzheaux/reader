@@ -83,6 +83,25 @@ jobs:
               echo "$line"
             done < issues.txt | awk '!seen[$0]++'
             echo
+            # Everyone else who wrote a commit since the last tag, by their GitHub names:
+            # not the owner, nor a bot, nor a commit no account is linked to.
+            if [ -n "$previous" ]; then
+              base=$previous
+            else
+              base=$(git rev-list --max-parents=0 HEAD | tail -1)
+            fi
+            thanks=$(gh api --paginate "repos/$GH_REPO/compare/$base...$GITHUB_SHA" \
+                --jq '.commits[].author | select(. != null and .type != "Bot") | .login' \
+              | grep -vixF "$GITHUB_REPOSITORY_OWNER" | sort -fu \
+              | awk '{ n[NR] = "@" $0 } END {
+                  for (i = 1; i <= NR; i++) printf "%s%s", n[i], (i == NR ? "" : i == NR - 1 ? " and " : ", ")
+                }') || true
+            if [ -n "$thanks" ]; then
+              echo "## Thank you"
+              echo
+              echo "A special thanks to $thanks for their contributions 🎉"
+              echo
+            fi
             if [ -n "$previous" ]; then
               echo "**Full changelog**: https://github.com/$GH_REPO/compare/$previous...v$VERSION"
             else
