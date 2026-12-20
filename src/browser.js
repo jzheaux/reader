@@ -15,6 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const STARTUP_TIMEOUT = 20000;
+// How many times a browser is started before it's said not to start.
+const TRIES = 3;
 const DRAW_TIMEOUT = 60000;
 
 const CANDIDATES = {
@@ -45,11 +47,30 @@ export function findBrowser() {
 }
 
 /**
- * Opens `browser` headless on the app at `url`. `drawn(file)` is what the
- * preview frame draws of the document at `file`; `close()` ends it, and
- * resolves once it has.
+ * Starts `browser` headless, and resolves once it says where DevTools
+ * listens: `{ address, close }`, `close()` ending it and resolving once it
+ * has. A browser's first start on a busy machine can be slow, or fail, so it
+ * tries up to `tries` times, each with `startup` ms to start; one that isn't
+ * there (ENOENT) is said at once.
  */
-export async function openBrowser(browser, url) {
+export async function startBrowser(browser, { tries = TRIES, startup = STARTUP_TIMEOUT } = {}) {
+  let last;
+  for (let t = 1; t <= tries; t++) {
+    const started = startOnce(browser, startup);
+    try {
+      return { address: await started.address, close: started.close };
+    } catch (err) {
+      await started.close();
+      if (err.code) throw err;
+      last = err;
+    }
+  }
+  last.message = `${last.message.trimEnd()}\n(tried ${tries} times)`;
+  throw last;
+}
+
+/** One start of `browser`: `address`, a promise, and `close()`. */
+function startOnce(browser, startup) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'reader-browser-'));
   const args = [
     '--headless=new',
@@ -78,8 +99,18 @@ export async function openBrowser(browser, url) {
       /* left in the temp directory, for the system to clear */
     }
   };
+  return { address: devtoolsUrl(child, startup), close };
+}
+
+/**
+ * Opens `browser` headless on the app at `url`. `drawn(file)` is what the
+ * preview frame draws of the document at `file`; `close()` ends it, and
+ * resolves once it has.
+ */
+export async function openBrowser(browser, url, options) {
+  const { address, close } = await startBrowser(browser, options);
   try {
-    const cdp = await connect(await devtoolsUrl(child));
+    const cdp = await connect(address);
     const { targetId } = await cdp.send('Target.createTarget', { url });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const evaluate = async (expression) => {
@@ -118,10 +149,10 @@ export async function openBrowser(browser, url) {
 }
 
 /** The DevTools address the browser prints as it starts. */
-function devtoolsUrl(child) {
+function devtoolsUrl(child, startup) {
   return new Promise((resolve, reject) => {
     let said = '';
-    const timer = setTimeout(() => reject(new Error(`the browser didn't start:\n${said}`)), STARTUP_TIMEOUT);
+    const timer = setTimeout(() => reject(new Error(`the browser didn't start:\n${said}`)), startup);
     child.on('error', (err) => {
       clearTimeout(timer);
       reject(err);
