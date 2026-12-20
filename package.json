@@ -17,6 +17,7 @@
     "dev": "node scripts/dev.js",
     "build": "node scripts/build.js",
     "test": "node --test",
+    "test:browser": "node scripts/test-browser.js",
     "lint": "eslint .",
     "shots": "node scripts/shots.js"
   },

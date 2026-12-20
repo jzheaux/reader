@@ -9,6 +9,12 @@ $ npm test
 $ npm run lint
 ```
 
+The tests that drive a real browser, Chrome or Chromium, are in
+[`test/browser/`](test/browser/); `npm test` skips them, and
+`npm run test:browser` runs them, after starting the browser once so that
+its slow first start is over before any test is timed. CI runs them as a
+job of their own.
+
 The documentation is in [`docs/`](docs/), written in reader-markdown and
 published to <https://jzheaux.github.io/reader/> on each push to `main`. To
 see a page as it'll be published, open `docs` in reader, or export it:
