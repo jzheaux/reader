@@ -468,7 +468,8 @@ test('everything the composer has to press takes 24 pixels square or more, drawn
   const from = css.slice(css.indexOf('the composer (gh-320'));
   const rule = (sel) => from.slice(from.indexOf(`${sel} {`), from.indexOf('}', from.indexOf(`${sel} {`)));
   assert.match(rule('.gm-compose-add'), /width: 24px;[\s\S]*height: 24px;/);
-  assert.match(rule('.gm-compose-add.gm-compose-as'), /min-width: 24px;/);
+  // A reviewer's is drawn as small as their chip, and takes a press 24 pixels high past it.
+  assert.match(rule('.gm-compose-add.gm-compose-as::before'), /height: max\(100%, 24px\);/);
   assert.match(from, /\.gm-compose-write,\n\.gm-reply-add \{[^}]*min-height: 24px;[^}]*min-width: 24px;/);
   assert.match(rule('.gm-compose-by button'), /min-height: 24px; min-width: 24px;/);
   assert.match(rule('.gm-compose-option'), /min-height: 24px;/);
@@ -476,11 +477,12 @@ test('everything the composer has to press takes 24 pixels square or more, drawn
   assert.match(from, /\.gm-reply-add::after \{ content: "\\21A9" \/ ""; \}/);
   assert.match(from, /\n\.gm-reply-add \{\n {2}display: block;\n {2}width: 24px;\n {2}height: 24px;\n {2}margin: [^;]* auto;\n {2}padding: 0;\n {2}border: 0;/);
   // Every colour is one of the page's (its marks --gm-control-ink, 3:1 on
-  // --gm-paper, test/contrast.test.js), a key's, as its chip is drawn in,
+  // --gm-paper, test/contrast.test.js), a key's, as its chip is drawn in
+  // (--chip, the reviewer's, and --add-ink, the plus's, are named for them),
   // or one of the system's, forced.
   const colours = [...from.matchAll(/(?:^|[\s;{])(?:color|background|border-color|border|outline): ([^;]+);/g)].map((m) => m[1]);
   assert.ok(colours.length > 10);
-  for (const c of colours) assert.match(c, /var\(--(?:by|gm-own|gm-aside-rule|gm-(?:control-ink|ink|ink-soft|paper|accent))\)|^(?:0|none|inherit|ButtonText|ButtonFace|Canvas|CanvasText|Highlight|HighlightText)$/, c);
+  for (const c of colours) assert.match(c, /var\(--(?:by|chip|add-ink|gm-own|gm-aside-rule|gm-(?:control-ink|ink|ink-soft|paper|accent))\)|^(?:0|none|inherit|ButtonText|ButtonFace|Canvas|CanvasText|Highlight|HighlightText)$/, c);
   assert.match(from, /@media \(forced-colors: active\)/);
 });
 
