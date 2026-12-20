@@ -44,8 +44,8 @@
       <input id="filter" type="search" placeholder="Filter…" autocomplete="off" spellcheck="false">
       <button class="ghost small side-icon" id="newBtn" title="New file (⌘⌥N)" aria-label="New file"></button>
       <button class="ghost small side-icon start-today" id="startBtn" aria-label="Start today's" aria-disabled="true"></button>
-      <button class="ghost small side-icon" id="importBtn" title="Import a review copy sent back: its asides go into its branch" aria-label="Import a review copy"></button>
-      <input type="file" id="importFile" accept=".html,text/html" hidden>
+      <button class="ghost small side-icon" id="importBtn" title="Import review copies sent back, or a zip of them: what&#39;s in each goes into its branch" aria-label="Import a review copy"></button>
+      <input type="file" id="importFile" accept=".html,text/html,.zip,application/zip" multiple hidden>
     </div>
     <form class="new-form" id="newForm" hidden>
       <input id="newName" autocomplete="off" spellcheck="false" aria-label="New file's name">
@@ -155,6 +155,12 @@
     role="combobox" aria-autocomplete="list" aria-controls="gotoList" aria-expanded="false">
   <ol class="goto-list" id="gotoList" role="listbox" aria-label="Places"></ol>
 </div>
+
+<dialog class="imported" id="imported" aria-labelledby="importedTitle">
+  <h2 id="importedTitle" tabindex="-1">Imported</h2>
+  <ul id="importedList"></ul>
+  <form method="dialog"><button class="primary small">Close</button></form>
+</dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
 
