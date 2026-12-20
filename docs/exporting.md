@@ -101,6 +101,19 @@ The page is gone, its address answering as one that never was, once `live-until`
 A branch with `live-until:` but no `mode: commenting` isn't served, and its byline says so.
 `live-until` is the branch's own, like `branch-of` and `mode`: merging leaves it out.
 
+## A live review page on the web
+
+A live page is there only while your reader is, and only where a reviewer can reach it.
+[reader-host](https://github.com/jzheaux/reader-host) puts live pages on the web for a few people you invite, with nothing else of reader's there: each person gets one private link, listing everything that's theirs to review, and you get a page of your own to download it all from.
+
+```console
+$ reader-host prepare ~/stories/review --at https://example.org/reviews
+$ reader-host deploy
+```
+
+A branch for several reviewers is on each one's list, and they write on it together, each signed by their own link.
+What they write comes back by **Import**, as often as you like: each time, only what's new goes into the branch.
+
 ## Paper
 
 **`⌘P`** prints the open document as that file prints, saving it first. A

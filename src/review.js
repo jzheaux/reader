@@ -35,7 +35,8 @@ import { blankComments } from '../features/source.js';
 import { exportHtml } from './export.js';
 import { isDeck } from './slides.js';
 import { DOC_EXTS, PathError } from './content.js';
-import { modeOf, liveOf, openUntilOf, branchOf } from './branches.js';
+import { modeOf, liveOf, openUntilOf, branchOf, setKeys } from './branches.js';
+import { frontMatter } from '../static/markdown.js';
 import { KINDS, answerable, answersIn, applyAnswers, checkAnswer, insertAnswers, clearedLines } from './answers.js';
 
 // How many changes one review may carry, and a copy have, in all its rounds.
@@ -63,6 +64,9 @@ function parts(file) {
   const ext = path.posix.extname(file);
   return { stem: file.slice(0, -ext.length), ext };
 }
+
+/** `Ana`, `Ana and Ben`, `Ana, Ben and Cy`. */
+const names = (reviewers) => reviewers.map((r) => r.name).join(', ').replace(/, (?=[^,]*$)/, ' and ');
 
 const hash = (text) => crypto.createHash('sha256').update(text).digest('hex');
 const forbidden = (message) => Object.assign(new Error(message), { status: 403 });
@@ -97,9 +101,10 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g
  * The review copy's page: `src`, the sent copy, drawn as `file` is in the
  * preview, with its lines, and with the scripts that run it: the preview's,
  * what the copy is, and build/review.js. `drawn` is what the preview frame
- * drew of it (src/export.js).
+ * drew of it (src/export.js). `as` is the alias of the one it's for, when
+ * that's known: it's theirs, whoever else reviews the same page.
  */
-export async function reviewPage(content, { id, file, reviewers }, src, { drawn, send, live } = {}) {
+export async function reviewPage(content, { id, file, reviewers }, src, { drawn, send, live, as } = {}) {
   const reads = {};
   // The sent copy in the document's place, and every other file it reads,
   // its comments blanked, kept for the page to draw it again.
@@ -115,9 +120,10 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
   };
   const options = { drawn, source: true, version: id, live: true, lines: true, offline: true };
   const { inlined } = exportHtml(sending, file, options);
-  const { preview, page } = await pageScripts(src);
+  // A server with no disk has them already bundled (reviewScripts, build/index.js).
+  const { preview, page } = await (content.pageScripts?.() ?? pageScripts(src));
   const { stem } = parts(path.posix.basename(file));
-  const copy = { copy: id, file, reviewers, name: stem, reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
+  const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
   const scripts = [{ text: preview }, { text: `window.ReviewCopy = ${json(copy)};\n` }, { text: page }];
   // It reaches the one address it sends to, if any, and nothing else.
   const { html } = exportHtml(sending, file, { ...options, scripts, ...(send && { policy: { connect: [send.url] } }) });
@@ -132,7 +138,7 @@ const LIVE_BASES = 50;
  * to the one it's for when a convention says which; refused when there are
  * none. `base` is the text the branch started from, when it's kept.
  */
-function reviewersOf(file, text, writer, base) {
+export function reviewersOf(file, text, { writer = '', base = null } = {}) {
   const me = String(writer).trim().split(/\s+/)[0].toLowerCase();
   const reviewers = asides().key(text).reviewers.filter((r) => !me || r.name.trim().split(/\s+/)[0].toLowerCase() !== me);
   if (!reviewers.length) throw new PathError(`${file} declares no reviewer but you: add one to its front matter, such as reviewer m: Maria`);
@@ -173,18 +179,21 @@ const reviewIn = (exported, returned) => answersIn(exported, returned, { lines: 
  * answered, `[{ line, text }]`, each written over its line, found by its
  * text with its answers cleared, so the last to answer a line has it; and
  * the asides they added to make `rest`, each under its line, found so too.
- * Anything else in `rest` is refused, saying what. `{ src, asides, answers }`.
+ * Anything else in `rest` is refused, saying what. `reviewers` are who may
+ * have written them. `{ src, asides, answers, by }`, `by` saying how many
+ * asides are each one's, `[{ name, asides }]`.
  */
-function take(current, exported, { answers, rest }, { alias, name }) {
+function take(current, exported, { answers, rest }, reviewers) {
   const { added, insert } = asides();
-  const blocks = rest === String(exported).split(/\r?\n/).join('\n') ? [] : added(exported, rest, { alias, name });
+  const blocks = rest === String(exported).split(/\r?\n/).join('\n') ? [] : added(exported, rest, { reviewers });
   const seen = blankComments(current);
   const answered = answers.length ? insertAnswers(current, exported, answers, seen) : current;
   // The copy as answered, and the branch as it now is, compared with their
   // answers cleared, so an aside's line is found whoever answered it.
   const src = blocks.length ? insert(answered, clearedLines(applyAnswers(exported, answers)), blocks, clearedLines(blankComments(answered))) : answered;
-  const count = blocks.reduce((n, b) => n + b.lines.filter((l) => /^\s*~(?!~)/.test(l)).length, 0);
-  return { src, asides: count, answers: answers.length };
+  const count = (list) => list.reduce((n, b) => n + b.lines.filter((l) => /^\s*~(?!~)/.test(l)).length, 0);
+  const by = reviewers.map((r) => ({ name: r.name, asides: blocks.reduce((n, b) => n + (b.by?.[r.alias] ?? 0), 0) })).filter((r) => r.asides);
+  return { src, asides: count(blocks), answers: answers.length, by };
 }
 
 /** `changes` split by kind: the asides, for the asides feature to check, and the answers. */
@@ -213,20 +222,10 @@ function written(sent, changes, alias) {
   };
 }
 
-/**
- * The review copies of the content directory `content` (content.js),
- * their records kept in `content.reviewsRoot`.
- */
-export function createReviews(content) {
+/** The records of `content`'s review copies, a file each in `.reader/reviews/`: `{ get(id), put(record), all() }`. */
+function onDisk(content) {
   const recordOf = (id) => content.own(path.join(content.reviewsRoot, `${id}.json`));
-  // The text a branch started from, when it's kept: who it added is who it's for.
-  const baseOf = (text) => {
-    const of = branchOf(text);
-    return of ? content.base(of.hash) : null;
-  };
-
-  function readRecord(id) {
-    if (typeof id !== 'string' || !COPY_ID.test(id)) return null;
+  function get(id) {
     try {
       return JSON.parse(fs.readFileSync(recordOf(id), 'utf8'));
     } catch (err) {
@@ -234,21 +233,40 @@ export function createReviews(content) {
       throw err;
     }
   }
-  function writeRecord(record) {
+  function put(record) {
     fs.mkdirSync(content.own(content.reviewsRoot), { recursive: true });
     const to = recordOf(record.id);
     const tmp = `${to}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
     fs.renameSync(tmp, to);
   }
-  const records = () => {
+  function all() {
     try {
-      return fs.readdirSync(content.own(content.reviewsRoot)).filter((f) => f.endsWith('.json')).map((f) => readRecord(f.slice(0, -5))).filter(Boolean);
+      return fs.readdirSync(content.own(content.reviewsRoot)).filter((f) => f.endsWith('.json') && COPY_ID.test(f.slice(0, -5))).map((f) => get(f.slice(0, -5))).filter(Boolean);
     } catch (err) {
       if (err.code === 'ENOENT') return [];
       throw err;
     }
+  }
+  return { get, put, all };
+}
+
+/**
+ * The review copies of the content directory `content` (content.js),
+ * their records kept in `content.reviewsRoot`.
+ */
+export function createReviews(content) {
+  // Where the records are kept: in `content.reviewsRoot`, or where the content says, on a server with no disk.
+  const store = content.records ?? onDisk(content);
+  // The text a branch started from, when it's kept: who it added is who it's for.
+  const baseOf = (text) => {
+    const of = branchOf(text);
+    return of ? content.base(of.hash) : null;
   };
+
+  const readRecord = (id) => (typeof id === 'string' && COPY_ID.test(id) ? store.get(id) : null);
+  const writeRecord = (record) => store.put(record);
+  const records = () => store.all();
 
   /** The copies of `file`, a branch, and whether it was merged, and when. */
   const mergedOn = (file) => records().find((r) => r.file === file && r.merged)?.merged ?? null;
@@ -259,11 +277,13 @@ export function createReviews(content) {
    * filled in (`take`). Writes the branch, and keeps that it came.
    * `{ path, copy, asides, answers }`.
    */
-  function land(record, review, { alias, arrived }) {
+  function land(record, review, { alias, arrived, before = record.exported, last = null }) {
     const { Refused } = asides();
     if (record.merged) throw new Refused(`${record.file} was merged on ${record.merged.slice(0, 10)}: this review came after, so there's nowhere to put it`);
     if (record.returned) throw new Refused(`This copy was taken back on ${record.returned.slice(0, 10)}: a copy comes back once`);
-    const who = record.reviewers.find((r) => r.alias === alias);
+    // A hosted page several wrote on is all of theirs (gh-325).
+    const shared = record.hosted && record.reviewers.length > 1;
+    const who = shared ? { name: names(record.reviewers) } : record.reviewers.find((r) => r.alias === alias);
     if (!who) throw new Refused(`This copy is reviewed as someone it wasn't sent to: ${JSON.stringify(alias)}`);
     let current;
     try {
@@ -271,13 +291,20 @@ export function createReviews(content) {
     } catch {
       throw new Refused(`This review is of ${record.file}, which isn't there any more`);
     }
-    const took = take(current.text, record.exported, review, { alias, name: who.name });
-    if (!took.asides && !took.answers) throw new Refused(`${who.name} added no asides to it, and filled nothing in`);
+    const took = take(current.text, before, review, shared ? record.reviewers : [who]);
+    if (!took.by.length && !took.answers) {
+      // A hosted page comes back as often as it's downloaded, with something new or not.
+      if (record.hosted) return { path: record.file, copy: record.id, asides: 0, answers: 0, by: [] };
+      throw new Refused(`${who.name} added no asides to it, and filled nothing in`);
+    }
     const saved = content.write(record.file, took.src, { baseMtime: current.mtime });
     const at = arrived ?? new Date().toISOString();
-    writeRecord({ ...record, returned: at, reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
-    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers };
+    writeRecord({ ...record, ...(last ? { last } : { returned: at }), reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
+    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by };
   }
+
+  /** What a hosted page that was deployed as the text `from`, by its hash, had in it when it last came back, or that text. */
+  const hostedBefore = (record, from) => (record.last?.base === from ? record.last.text : content.base(from));
 
   /** The open live record of `file`, a branch, or null. */
   const liveRecord = (file) => records().find((r) => r.kind === 'live' && r.open && r.file === file) ?? null;
@@ -307,7 +334,7 @@ export function createReviews(content) {
    * taken, by its id, is left out, so a page that sends again after an
    * answer it didn't get writes nothing twice.
    */
-  function landLive(record, review, now = Date.now()) {
+  function landLive(record, review, now = Date.now(), as = null) {
     const { Refused } = asides();
     if (record.merged) throw new Refused(`${record.file} was merged on ${record.merged.slice(0, 10)}: this aside came after, so there's nowhere to put it`);
     const live = served(record.id, now);
@@ -322,16 +349,16 @@ export function createReviews(content) {
     const taken = new Set(record.taken ?? []);
     const fresh = review.changes.filter((c) => !taken.has(c?.id));
     if (!fresh.length) return { path: record.file, copy: record.id, asides: 0, answers: 0 };
-    const alias = fresh[0]?.alias;
+    const alias = as ?? fresh[0]?.alias;
     const who = record.reviewers.find((r) => r.alias === alias);
     if (!who) throw new Refused(`This page is reviewed as someone it wasn't sent to: ${JSON.stringify(alias)}`);
     const { ids, ...made } = written(base, fresh, alias);
     const current = content.read(record.file);
-    const took = take(current.text, base, made, { alias, name: who.name });
+    const took = take(current.text, base, made, [who]);
     const saved = content.write(record.file, took.src, { baseMtime: current.mtime });
     const at = new Date(now).toISOString();
     writeRecord({ ...record, taken: [...taken, ...ids], reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
-    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers };
+    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by };
   }
 
   const reviews = {
@@ -348,7 +375,7 @@ export function createReviews(content) {
       if (!state) throw new PathError(`${file} has no live-until: add one, such as live-until: 2026-11-27`);
       if (!state.live) throw new PathError(`${file} isn't live: ${state.why}`);
       if (isDeck(text)) throw new PathError('A deck can\'t be a live review page yet: its asides can\'t be written from a slide');
-      const reviewers = reviewersOf(file, text, writer, baseOf(text));
+      const reviewers = reviewersOf(file, text, { writer, base: baseOf(text) });
       const had = liveRecord(file);
       if (had) {
         if (JSON.stringify(had.reviewers) !== JSON.stringify(reviewers)) writeRecord({ ...had, reviewers });
@@ -363,13 +390,16 @@ export function createReviews(content) {
     /**
      * The live page `id`, drawn from its branch as it is now, sending to
      * `send`, the address of the door its asides come back by: `{ html }`,
-     * or null when it isn't served.
+     * or null when it isn't served. With `as`, a reviewer's alias, it's their
+     * page: nobody is asked who's reviewing.
      */
-    async livePage(id, { send, writer = '', now = Date.now() }) {
+    async livePage(id, { send, writer = '', now = Date.now(), as = null }) {
       const live = served(id, now);
       if (!live) return null;
       const { record, text } = live;
-      const reviewers = reviewersOf(record.file, text, writer, baseOf(text));
+      // Who it's for was settled where it was made, when it's one person's page.
+      const reviewers = as == null ? reviewersOf(record.file, text, { writer, base: baseOf(text) }) : record.reviewers;
+      if (as != null && !reviewers.some((r) => r.alias === as)) return null;
       const drawnFrom = blankComments(text);
       const base = content.keepBase(drawnFrom);
       const bases = [...record.bases.filter((b) => b !== base), base].slice(-LIVE_BASES);
@@ -379,6 +409,7 @@ export function createReviews(content) {
       const { html } = await reviewPage(content, { ...record, reviewers }, drawnFrom, {
         send: { url: send, token: record.token },
         live: { base, until, closed: closes != null && now >= closes },
+        as,
       });
       return { html };
     },
@@ -405,7 +436,7 @@ export function createReviews(content) {
       const { text } = content.read(file);
       if (modeOf(text) !== 'commenting') throw new PathError(`${file} isn't in mode: commenting`);
       if (isDeck(text)) throw new PathError('A deck can\'t be sent as a review copy yet: its asides can\'t be written from a slide');
-      const reviewers = reviewersOf(file, text, writer, baseOf(text));
+      const reviewers = reviewersOf(file, text, { writer, base: baseOf(text) });
       const id = crypto.randomBytes(16).toString('base64url');
       const record = { id, file, kind: 'branch', reviewers, issued: new Date().toISOString(), exported: blankComments(text), open: true };
       let to = null;
@@ -417,6 +448,46 @@ export function createReviews(content) {
       const { name, html } = await reviewPage(content, record, text, { drawn, send: to });
       writeRecord(record);
       return { copy: id, name, html };
+    },
+
+    /**
+     * What a page hosted elsewhere is made from: `file`, a
+     * live branch, as `{ id, file, text, reviewers, from }`, its
+     * comments blanked, so they never leave this machine. Its id is the
+     * same until it's closed, and is how Import knows what comes back.
+     * `from` is what it had when it was last
+     * imported, for the host to merge this with. A workbook is hosted as a
+     * document, all on one page.
+     */
+    host(file, { writer = '', now = Date.now() } = {}) {
+      if (!DOC_EXTS.has(path.posix.extname(String(file)).toLowerCase())) throw new PathError(`not a document: ${file}`);
+      const { text: whole } = content.read(file);
+      const state = liveOf(whole, now);
+      if (!state) throw new PathError(`${file} has no live-until: add one, such as live-until: 2026-11-27`);
+      if (!state.live) throw new PathError(`${file} isn't live: ${state.why}`);
+      const workbook = frontMatter(whole.split(/\r?\n/))?.meta?.type?.toLowerCase() === 'workbook';
+      const text = blankComments(workbook ? setKeys(whole, { type: null }) : whole);
+      if (isDeck(text)) throw new PathError('Slides can\'t be a live review page: an aside can\'t be written from a slide');
+      const reviewers = reviewersOf(file, text, { writer, base: baseOf(text) });
+      const had = records().find((r) => r.hosted && r.open && r.file === file);
+      const record = { ...(had ?? { id: crypto.randomBytes(16).toString('base64url'), file, kind: 'branch', hosted: true, issued: new Date(now).toISOString(), open: true }), reviewers, exported: text };
+      content.keepBase(text);
+      writeRecord(record);
+      return { id: record.id, file, text, reviewers, from: record.last?.text ?? null };
+    },
+
+    /**
+     * The hosted page `id` as a review copy sent back, for Import: `{ name,
+     * html }`, what's in it now, and `base`, the hash of the text it was
+     * deployed as, that says what's been added.
+     */
+    async sentBack(id, { base, now = Date.now() }) {
+      const record = readRecord(id);
+      const { text } = content.read(record.file);
+      const { name, html } = await reviewPage(content, record, text);
+      const [{ alias }] = record.reviewers;
+      const back = json({ reviewer: names(record.reviewers), ...(record.reviewers.length === 1 && { alias }), at: new Date(now).toISOString(), base });
+      return { name, html: html.replace(/(<script type="application\/json" id="reader-source">\{)/, (m) => `${m}"back":${back},`) };
     },
 
     find: readRecord,
@@ -455,16 +526,17 @@ export function createReviews(content) {
      * was issued with and the copy is still open; then the changes are
      * written into what the copy carried, checked one at a time, and taken
      * into the branch as an imported copy is. A live page's, `{ copy, base,
-     * changes }`, as `landLive` takes them.
+     * changes }`, as `landLive` takes them, all signed by `as`, when who
+     * it's from is known.
      */
-    receive(review, token, { now = Date.now() } = {}) {
+    receive(review, token, { now = Date.now(), as = null } = {}) {
       const record = readRecord(review?.copy);
       const given = typeof token === 'string' && TOKEN.test(token) ? Buffer.from(hash(token), 'hex') : null;
       const kept = record?.tokenHash ? Buffer.from(record.tokenHash, 'hex') : null;
       if (!given || !kept || given.length !== kept.length || !crypto.timingSafeEqual(given, kept)) {
         throw forbidden('This reader takes no review of that copy with that token');
       }
-      if (record.kind === 'live') return landLive(record, review, now);
+      if (record.kind === 'live') return landLive(record, review, now, as);
       if (!record.open && !record.merged) throw forbidden('The writer has closed this copy: it takes no more reviews');
       const { Refused } = asides();
       if (!Array.isArray(review.changes) || !review.changes.length) throw new Refused('A review sent back carries its asides');
@@ -493,7 +565,12 @@ export function createReviews(content) {
       const record = readRecord(source.version);
       if (!record || record.kind !== 'branch') throw new Refused('That copy wasn\'t sent from this reader');
       if (!record.open && !record.merged) throw new Refused('The writer has closed this copy: it takes no more reviews');
-      return land(record, reviewIn(record.exported, source.src), { alias: source.back.alias, arrived: undefined });
+      const { alias, base } = source.back;
+      if (!record.hosted) return land(record, reviewIn(record.exported, source.src), { alias, arrived: undefined });
+      // A hosted page's may come back again and again: it's compared with what came of it last.
+      const before = hostedBefore(record, base);
+      if (before == null) throw new Refused('This copy was hosted from a text this reader no longer has');
+      return land(record, reviewIn(before, source.src), { alias, before, last: { base, text: source.src } });
     },
   };
   return reviews;

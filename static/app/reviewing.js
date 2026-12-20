@@ -27,19 +27,32 @@ export function seeReview(f) {
   if (newReview(f)) remember(SEEN + f.path, f.arrived);
 }
 
+const n = (k, one) => `${k} ${one}${k === 1 ? '' : 's'}`;
+
+/** What an import took, said: `2 asides from Ana, 1 from Ben, and 6 answers`. */
+function took({ asides = 0, answers = 0, by = [] }) {
+  // Each one's, their replies counted too.
+  const notesOf = by.length ? by.reduce((k, r) => k + r.asides, 0) : asides;
+  const notes = by.length > 1 ? by.map((r, i) => `${i ? r.asides : n(r.asides, 'aside')} from ${r.name}`) : [notesOf && n(notesOf, 'aside')];
+  const all = [...notes, answers && n(answers, 'answer')].filter(Boolean);
+  if (!all.length) return 'nothing new';
+  return `took ${all.length > 2 ? `${all.slice(0, -1).join(', ')}, and ${all.at(-1)}` : all.join(' and ')}`;
+}
+
+/** Has the server check and take one copy; the branch it goes into may be open, with edits not saved yet. */
+async function take(html) {
+  if (state.current && !(await saveFirst())) throw new Error('not saved, so not imported');
+  return api('POST', '/api/import', { html });
+}
+
 /** Imports the review copy `file`, as the server checks it, and opens the branch it went into. */
 export async function importCopy(file) {
   try {
-    const html = await file.text();
-    // The branch it goes into may be open, with edits not saved yet.
-    if (state.current && !(await saveFirst())) throw new Error('not saved, so not imported');
-    const out = await api('POST', '/api/import', { html });
+    const out = await take(await file.text());
     await loadTree();
     reveal(out.path);
     await open(out.path);
-    const n = (k, one) => `${k} ${one}${k === 1 ? '' : 's'}`;
-    const took = [out.asides && n(out.asides, 'aside'), out.answers && n(out.answers, 'answer')].filter(Boolean).join(' and ');
-    toast(`took ${took || 'nothing'} from ${file.name} into ${out.path}`);
+    toast(`${file.name}: ${took(out)}, in ${out.path}`);
   } catch (err) {
     toast(`import: ${err.message}`, true);
   }

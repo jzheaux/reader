@@ -43,6 +43,8 @@ const COMMON = new Set([...fs.readFileSync(require.resolve('highlight.js/lib/com
 const TEXT = /\.(?:css|svg)$/;
 // Where reader's modules are, whose own files the bundle carries.
 const OWN = ['features', 'src'];
+// What an export reads besides (src/export.js).
+const EXPORTS_READ = ['static/ink.js'];
 
 /** `/features/tasks/tasks.css`, as a module's `reader:/` address names it. */
 const addressOf = (abs) => `/${path.relative(ROOT, abs).split(path.sep).join('/')}`;
@@ -120,9 +122,12 @@ export function languagesIn(src) {
  * are. highlight.js comes with its common languages, and the rest each in
  * a chunk of its own when the build splits (`splitting: true`), or in the
  * bundle when it doesn't. `languages` names the only others to carry, as
- * a page of its own does for the fences it has (`languagesIn`).
+ * a page of its own does for the fences it has (`languagesIn`). `server` is
+ * for a server with no disk, which exports pages and serves review copies
+ * (`reader/review`): it has what an export reads, and not this build, whose
+ * scripts it's given (`reviewScripts`).
  */
-export function readerPlugin({ languages } = {}) {
+export function readerPlugin({ languages, server = false } = {}) {
   const only = languages ? new Set(languages) : null;
   return {
     name: 'reader',
@@ -133,11 +138,20 @@ export function readerPlugin({ languages } = {}) {
       build.onLoad({ filter: /^highlight$/, namespace: 'reader' }, () => ({ contents: otherLanguages(only), loader: 'js', resolveDir: ROOT }));
       build.onLoad({ filter: /^files$/, namespace: 'reader' }, () => {
         const { FILES, DIRS } = ownFiles();
+        if (server) for (const f of EXPORTS_READ) FILES[addressOf(path.join(ROOT, f))] = fs.readFileSync(path.join(ROOT, f), 'utf8');
         return { contents: `export const FILES = ${JSON.stringify(FILES)};\nexport const DIRS = ${JSON.stringify(DIRS)};\n`, loader: 'js' };
       });
+      if (server) {
+        build.onResolve({ filter: /\/build\/index\.js$/ }, () => ({ path: 'none', namespace: 'reader' }));
+        build.onLoad({ filter: /^none$/, namespace: 'reader' }, () => ({ contents: 'export {};', loader: 'js' }));
+        // Who's writing is asked of git, where the writer is.
+        build.onResolve({ filter: /\/src\/writer\.js$/ }, () => ({ path: 'writer', namespace: 'reader' }));
+        build.onLoad({ filter: /^writer$/, namespace: 'reader' }, () => ({ contents: "export const writer = async () => '';", loader: 'js' }));
+      }
       // Each module of reader's own knows its own file, as it does in Node.
       build.onLoad({ filter: /\.m?js$/ }, async (a) => {
-        if (!a.path.startsWith(ROOT) || a.path.includes(`${path.sep}node_modules${path.sep}`)) return undefined;
+        // reader may itself be in another package's node_modules.
+        if (!a.path.startsWith(ROOT) || a.path.slice(ROOT.length).includes(`node_modules${path.sep}`)) return undefined;
         const text = await fs.promises.readFile(a.path, 'utf8');
         if (!text.includes('import.meta.url')) return undefined;
         return { contents: text.replaceAll('import.meta.url', JSON.stringify(`reader:${addressOf(a.path)}`)), loader: 'js' };
@@ -186,6 +200,14 @@ export async function pageScript(entry, { languages = [], minify = true } = {}) 
     plugins: [readerPlugin({ languages })],
   });
   return outputFiles[0].text;
+}
+
+/**
+ * The scripts a review copy's page runs (src/review.js): the preview's, and
+ * its own, with `languages` besides the common ones: `{ preview, page }`.
+ */
+export async function reviewScripts({ languages = [] } = {}) {
+  return { preview: previewScriptsText(), page: await pageScript(fileURLToPath(new URL('./review.js', import.meta.url)), { languages }) };
 }
 
 /** What the frame loads when it needs it, each as `[address, file]`. */
