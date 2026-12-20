@@ -115,6 +115,23 @@ export function liveOf(text, now = Date.now()) {
   return { until, at, live: !why, why };
 }
 
+/**
+ * What a reviewer may do with `text`, a branch, at `now`: `{ state, why,
+ * openUntil, liveUntil }`. Its `state` is `open` until its `open-until`,
+ * `read-only` from then until its `live-until`, and `closed` after; with no
+ * `open-until`, it's open to the end. It's null, with `why`, when it was
+ * never to be served (`liveOf`). The dates are as they're written.
+ */
+export function stateOf(text, { now = Date.now() } = {}) {
+  const live = liveOf(text, now);
+  const written = frontMatter(split(text).lines)?.meta?.['open-until'];
+  const said = { openUntil: typeof written === 'string' ? written.trim() : null, liveUntil: live?.until ?? null };
+  if (!live) return { state: null, why: 'it has no live-until', ...said };
+  if (!live.live) return live.at != null && now >= live.at && modeOf(text) === 'commenting' ? { state: 'closed', why: live.why, ...said } : { state: null, why: live.why, ...said };
+  const closes = openUntilOf(text);
+  return { state: closes != null && now >= closes ? 'read-only' : 'open', why: null, ...said };
+}
+
 /** When `text`'s `open-until:` closes it, in ms, or null. */
 export function openUntilOf(text) {
   const v = frontMatter(split(text).lines)?.meta?.['open-until'];

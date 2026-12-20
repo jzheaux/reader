@@ -7,7 +7,8 @@
     "./render": "./api/render.js",
     "./export": "./api/export.js",
     "./asides": "./features/asides/api.js",
-    "./build": "./api/build.js"
+    "./build": "./api/build.js",
+    "./review": "./api/review.js"
   },
   "bin": {
     "reader": "./bin/reader.js"

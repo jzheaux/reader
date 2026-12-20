@@ -159,11 +159,14 @@ export function mergeChanges(had, more) {
  * The asides a reviewer added to `exported`, the copy as it was sent, to
  * make `returned`, the copy as it came back (gh-68): each run of lines it added, `{ after, lines }`, `after` the
  * exported line it comes after. Only asides and replies wholly added, and
- * all by `alias`, may be: anything else, a line of the copy changed or
+ * all by `alias`, or, of a page several wrote on, by one of `reviewers`,
+ * `[{ alias, name }]`, may be: anything else, a line of the copy changed or
  * taken out, a box ticked, a line that isn't an aside, or one by someone
  * else, is a ReviewError saying what.
  */
-export function addedAsides(exported, returned, { alias, name = alias } = {}) {
+export function addedAsides(exported, returned, { alias, name = alias, reviewers = [{ alias, name }] } = {}) {
+  const whose = reviewers.map((r) => r.name).join(' or ');
+  const firsts = new Map();
   const was = String(exported).split(/\r?\n/);
   const now = String(returned).split(/\r?\n/);
   const added = new Map();
@@ -179,7 +182,7 @@ export function addedAsides(exported, returned, { alias, name = alias } = {}) {
       const mine = part.lines.filter((l) => added.has(l));
       if (!mine.length) continue;
       if (mine.length !== part.lines.length) throw new ReviewError(`It changes an aside already there, at “${now[part.lines[0]].slice(0, 80)}”: a review only adds asides`);
-      if (part.by?.who?.alias !== alias) throw new ReviewError(`An aside in it isn't ${name}'s: “${now[part.lines[0]].slice(0, 80)}”`);
+      if (!reviewers.some((r) => r.alias === part.by?.who?.alias)) throw new ReviewError(`An aside in it isn't ${whose}'s: “${now[part.lines[0]].slice(0, 80)}”`);
       if (part.box?.checked) throw new ReviewError(`It ticks a box, which is the writer's to tick: “${now[part.lines[0]].slice(0, 80)}”`);
       if (part.by.unknown?.length) throw new ReviewError(`An aside in it is about a topic the copy doesn't declare: “${now[part.lines[0]].slice(0, 80)}”`);
       for (const line of part.text.split('\n')) {
@@ -187,10 +190,11 @@ export function addedAsides(exported, returned, { alias, name = alias } = {}) {
         if (why) throw new ReviewError(`An aside in it can't be taken: ${why}`);
       }
       for (const l of part.lines) covered.add(l);
+      firsts.set(part.lines[0], part.by.who.alias);
     }
   }
   for (const j of added.keys()) {
-    if (!covered.has(j)) throw new ReviewError(`It adds a line that isn't an aside of ${name}'s: “${now[j].slice(0, 80)}”`);
+    if (!covered.has(j)) throw new ReviewError(`It adds a line that isn't an aside of ${whose}'s: “${now[j].slice(0, 80)}”`);
   }
   const blocks = [];
   for (const [j, after] of added) {
@@ -200,7 +204,12 @@ export function addedAsides(exported, returned, { alias, name = alias } = {}) {
       last.end = j;
     } else blocks.push({ after, lines: [now[j]], end: j });
   }
-  return blocks.map(({ after, lines }) => ({ after, lines }));
+  // `by` says how many of a block's asides and replies are each one's.
+  return blocks.map(({ after, lines, end }) => {
+    const by = {};
+    for (let l = end - lines.length + 1; l <= end; l++) if (firsts.has(l)) by[firsts.get(l)] = (by[firsts.get(l)] ?? 0) + 1;
+    return { after, lines, by };
+  });
 }
 
 // Two texts' lines matched, as long a run in common as can be: for each
