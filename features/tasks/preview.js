@@ -226,6 +226,20 @@
     answer(box);
   });
 
+  // On a page being worked, a box's or a choice's words take its press too,
+  // as a finger finds them sooner than a mark this small (gh-310): not a
+  // link or a control among them, nor words being selected, nor an item's
+  // own list under it.
+  document.addEventListener('click', (e) => {
+    if (!Preview.running || Preview.deck || !Preview.workable || e.defaultPrevented) return;
+    if (e.target.closest?.('a, button, input, textarea, select, label, summary, [contenteditable], [tabindex], .field')) return;
+    if (String(getSelection?.() ?? '')) return;
+    const item = e.target.closest?.('li');
+    if (!item?.matches('.task') || e.target.closest('.gm-aside-cell')) return;
+    const box = item.querySelector(':scope > input.task-box, :scope > input.choice-box, :scope > p > input.task-box, :scope > p > input.choice-box');
+    if (box && !box.disabled) box.click();
+  });
+
   // Something answered inside a choice, a blank in its line or a field
   // under it, picks the choice; its line goes up with the answer's, as one
   // edit (preview-api.js). Picking another later tells the one let go
