@@ -327,6 +327,20 @@ button, .ghost { font: inherit; font-size: 13px; border-radius: 7px; cursor: poi
 .goto-list li.on { background: var(--row); color: var(--ink); }
 .goto-list li.none { color: var(--ink-soft); cursor: default; }
 
+/* What came of importing several reviews at once. */
+.imported {
+  width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 34px rgba(0,0,0,.2);
+}
+.imported::backdrop { background: rgba(0,0,0,.25); }
+.imported h2 { margin: 0 0 8px; font-size: 15px; outline: none; }
+.imported ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 55vh; overflow: auto; }
+.imported li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+.imported li button { display: block; padding: 2px 0; min-height: 24px; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
+.imported li strong { display: block; min-height: 24px; line-height: 24px; }
+.imported li span { color: var(--ink-soft); }
+
 /* ---------------------------------------------------------------- pdf -- */
 
 .pdf-view { flex: 1; overflow: auto; background: var(--bg); padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }

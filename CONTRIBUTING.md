@@ -66,7 +66,7 @@ it will start reader again, which is what lets the page watch for it.
 | `src/tailscale.js` | `reader --tailscale`: both ports served on this machine's tailnet with `tailscale serve`, its names allowed, and taken away again when reader stops |
 | `src/content.js` | the content directory: listing, safe paths, saves, backups, the trash, branching, renaming and promoting versions |
 | `src/dates.js` | what date a file is, by its `date:` or its own name, and what day it is by a clock: for Today in the file list, and whatever else goes by date; and which folders today's file could be started in, and which of them are waiting for it, setting a file's `date:`, and the date in its name |
-| `api/`, `features/asides/api.js` | the public API, the entry points `package.json` `exports`: `reader/render`, `reader/export` and `reader/build`, and `reader/asides`, the asides feature's own (see [below](#the-public-api)) |
+| `api/`, `features/asides/api.js` | the public API, the entry points `package.json` `exports`: `reader/render`, `reader/export`, `reader/build` and `reader/review`, and `reader/asides`, the asides feature's own (see [below](#the-public-api)) |
 | `src/render.js` | markdown → `{css, body}` for the preview: one markdown-it, with every feature, laid out in columns; `makeRenderer(features)` for a test that leaves one out |
 | `src/page.js` | what every page has taken off before the features read it: its front matter (less the lines a feature claims, its `matter`) and its HTML comments, with each line left traced back to the file |
 | `src/columns.js` | the two-column layout: the speaker's passages beside the notes in the margin about them (`env.margin`, each `{ anchor, render(attrs) }`), under the masthead, its byline's reviewers among it, and what features add to it (`env.masthead`); a part of a deck, without the masthead, and a slide, its opening heading set apart (`layout`) |
@@ -216,7 +216,8 @@ feature's `api.js` for what's that feature's to know:
 | `reader/render` | `render`, `makeRenderer`, `titleOf` and `FEATURES`: markdown to a page, `{ css, body, title }`, with every feature or only some; `ready`, which waits for the code languages a page needs, in a browser |
 | `reader/export` | `exportHtml`: a page as one HTML file, as `reader export` writes it, or as a page that runs, with its source, scripts and policy of its own |
 | `reader/asides` | `declareReviewer`, `writeAside` and `readAsides`: asides written into a file as reader reads them, and read back; `readKey`, the reviewers and topics a file declares; `STYLES`, the ways to mark words; `blankComments`, the source as an export carries it |
-| `reader/build` | `readerPlugin` and `bundle`: reader's modules in another package's esbuild, for a browser, and reader's own `dist/`; the package brings its own esbuild |
+| `reader/build` | `readerPlugin` and `bundle`: reader's modules in another package's esbuild, for a browser, and reader's own `dist/`; the package brings its own esbuild. `reviewScripts` and `languagesIn`, and `readerPlugin({ server: true })`, for a server with no disk that serves review pages |
+| `reader/review` | live review pages served from elsewhere, as [reader-review](https://github.com/jzheaux/reader-review) does, by reader's own rules: `createReviews` on storage the server gives, with `livePage`, `receive` and `sentBack`, and on the writer's machine `host`, so Import knows what comes back; `reviewersOf`, `stateOf` (open, read-only, closed), `progressOf`, `merge`; `createContent` and `writer` for a folder |
 
 These names, what they take and what they give, are what a tag promises;
 everything else in reader is its own, and can be renamed or moved in any

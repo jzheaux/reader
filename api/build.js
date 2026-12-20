@@ -20,6 +20,10 @@
  * every language highlight.js has goes back into the one file: it works,
  * but is no smaller. Either way, `await ready(src)` from `reader/render`
  * before `render(src)`, so a page's languages are there to highlight it.
+ *
+ * A server with no disk, which serves live review pages (`reader/review`), is
+ * bundled with `readerPlugin({ server: true })`, and given the scripts those
+ * pages run, made beforehand: `await reviewScripts({ languages: languagesIn(src) })`.
  */
 
-export { readerPlugin, bundle } from '../build/index.js';
+export { readerPlugin, bundle, reviewScripts, languagesIn } from '../build/index.js';

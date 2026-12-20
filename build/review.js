@@ -41,7 +41,8 @@ const PRISTINE = `<!doctype html>\n${document.documentElement.outerHTML}`;
 const asides = FEATURES.find((f) => f.review)?.review;
 const copy = window.ReviewCopy;
 const source = JSON.parse(document.getElementById('reader-source')?.textContent ?? 'null');
-const KEY = `reader-review:${copy?.copy}`;
+// One reviewer's own page of a copy several share is kept apart from the others', for a browser that opens both.
+const KEY = `reader-review:${copy?.copy}${copy?.as == null ? '' : `:${copy.as}`}`;
 // A copy sent back as a file says who sent it, and when.
 const back = source?.back ?? null;
 // A live page, served by the writer's reader.
@@ -286,7 +287,7 @@ function tell() {
   const n = state.changes.length;
   const when = state.sentAt && new Date(state.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   if (back) {
-    said.textContent = note || `Reviewed by ${me?.name ?? 'the reviewer'}, sent back on ${when}.`;
+    said.textContent = note || `Reviewed by ${me?.name ?? back.reviewer ?? 'the reviewer'}, sent back on ${when}.`;
     return;
   }
   if (live?.closed) {

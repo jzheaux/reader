@@ -366,11 +366,12 @@ test('a colour an author names reads as text, in light and dark, and at 7:1 with
   const marksCss = read('features/asides/marks.css');
   assert.ok(asides.includes('.gm-who.gm-own { --own: var(--by); background: var(--gm-own); }'), 'a chip');
   assert.ok(asides.includes('.gm-topic.gm-own { --own: var(--topic); color: var(--gm-own); }'), 'a pill');
+  assert.ok(asides.includes('.gm-compose-add.gm-compose-as.gm-own { --own: var(--by); --chip: var(--gm-own); }'), 'a chip still to be written, washed out (asides.css)');
   assert.ok(marksCss.includes('.mk-about.gm-own { --own: var(--mk); color: color-mix(in srgb, var(--gm-own) 55%, var(--gm-ink)); }'), 'the words an aside chose');
   // only there: the family, and the colours dealt from it, are drawn exactly as they're defined
   for (const css of [columns, asides, marksCss]) {
     assert.equal(css.match(/oklch\(from var\(/g)?.length ?? 0, css === columns ? 1 : 0, 'the clamp is written once');
-    for (const [rule] of css.matchAll(/^.*var\(--gm-own\).*$/gm)) assert.match(rule, /^ *(?:\.(?:gm-who|gm-topic|mk-about)\.gm-own \{|--gm-doc-accent: var\(--gm-own\);$)/, rule);
+    for (const [rule] of css.matchAll(/^.*var\(--gm-own\).*$/gm)) assert.match(rule, /^ *(?:\.(?:gm-who|gm-topic|mk-about|gm-compose-add\.gm-compose-as)\.gm-own \{|--gm-doc-accent: var\(--gm-own\);$)/, rule);
   }
   assert.match(asides, /\n\.gm-who \{ color: var\(--gm-paper\); background: var\(--by, var\(--gm-accent\)\); \}/);
   assert.match(asides, /\n\.gm-topic \{ color: var\(--topic, var\(--gm-accent\)\);/);
@@ -550,4 +551,24 @@ test("a background an author names keeps the document's inks readable on it, lig
   // without relative colours, the dark's is 15% of it over the paper: white, at the brightest
   assert.match(bgCss, /:root\.gm-dark \.bg \{ --item-bg: color-mix\(in srgb, var\(--bg\) 15%, var\(--gm-paper\)\); \}/);
   for (const ink of ['ink', 'ink-soft', 'accent']) readable(doc.dark[`gm-${ink}`], mix('#ffffff', 0.15, doc.dark['gm-paper']), `dark --gm-${ink} on white, 15% over the paper`);
+});
+
+test("a reviewer's chip still to be written, washed out, reads as their chip does: their name on a tint of their colour, and the plus on the accent's", () => {
+  // as asides.css draws them, from the figures it writes
+  const as = asides.slice(asides.indexOf('.gm-compose-add.gm-compose-as {'));
+  const tint = Number(as.match(/background: color-mix\(in srgb, var\(--chip\) (\d+)%, var\(--gm-paper\)\);/)[1]) / 100;
+  const ink = Number(as.match(/color: color-mix\(in srgb, var\(--chip\) (\d+)%, var\(--gm-ink\)\);/)[1]) / 100;
+  const add = asides.slice(asides.indexOf('.gm-compose-add {'));
+  const wash = Number(add.match(/color-mix\(in srgb, var\(--gm-accent\) (\d+)%, var\(--gm-paper\)\);/)[1]) / 100;
+  // With more contrast asked for, it's the paper's ink on the paper instead.
+  assert.match(asides, /@media \(prefers-contrast: more\) \{\n {2}\.gm-compose-add\.gm-compose-as:not\(:hover\) \{ background: var\(--gm-paper\); color: var\(--gm-ink\); \}/);
+  for (const [theme, t, least] of [['light', doc.light, 4.5], ['dark', doc.dark, 4.5], ['light, more contrast', docMore.light, 7], ['dark, more contrast', docMore.dark, 7]]) {
+    if (least > 4.5) clear(t['gm-ink'], t['gm-paper'], `${theme}: a name on the paper`);
+    else for (const name of FAMILY) {
+      const by = t[`gm-${name}`];
+      readable(mix(by, ink, t['gm-ink']), mix(by, tint, t['gm-paper']), `${theme}: ${name}'s name on their chip to be`, least);
+    }
+    // the plus, two strokes in the accent on a wash of it: a mark, 3:1
+    readable(t['gm-slate'], mix(t['gm-slate'], wash, t['gm-paper']), `${theme}: the plus`, 3);
+  }
 });
