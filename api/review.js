@@ -2,7 +2,7 @@
  * `reader/review`, reader's public API for serving live review pages from
  * elsewhere: the rules of what a reviewer may change, and when, as reader's
  * own live pages and Import have them, so what a page takes, Import takes
- * too. `reader-host` is made with it. Changing it is a breaking change
+ * too. `reader-review` is made with it. Changing it is a breaking change
  * (CONTRIBUTING.md).
  *
  * On the writer's machine, for the folder reader is opened on:

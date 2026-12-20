@@ -104,11 +104,11 @@ A branch with `live-until:` but no `mode: commenting` isn't served, and its byli
 ## A live review page on the web
 
 A live page is there only while your reader is, and only where a reviewer can reach it.
-[reader-host](https://github.com/jzheaux/reader-host) puts live pages on the web for a few people you invite, with nothing else of reader's there: each person gets one private link, listing everything that's theirs to review, and you get a page of your own to download it all from.
+[reader-review](https://github.com/jzheaux/reader-review) puts live pages on the web for a few people you invite, with nothing else of reader's there: each person gets one private link, listing everything that's theirs to review, and you get a page of your own to download it all from.
 
 ```console
-$ reader-host prepare ~/stories/review --at https://example.org/reviews
-$ reader-host deploy
+$ reader-review prepare ~/stories/review --at https://example.org/reviews
+$ reader-review deploy
 ```
 
 A branch for several reviewers is on each one's list, and they write on it together, each signed by their own link.
@@ -116,7 +116,7 @@ What they write comes back by **Import**, below, as often as you like: each time
 
 ## Importing several at once
 
-**Import** takes several review copies picked together, or a zip of them, as reader-host's downloads are.
+**Import** takes several review copies picked together, or a zip of them, as reader-review's downloads are.
 Each is taken on its own, so one that's refused doesn't stop the rest, and a list says what came of each: what it took, "nothing new", or why it wasn't taken.
 A zip is read in the browser, and nothing in it is unpacked to disk.
 

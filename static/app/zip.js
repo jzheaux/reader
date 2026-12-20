@@ -1,6 +1,6 @@
 /**
  * The files in a zip, read in the browser, in memory: nothing is written
- * anywhere. Only what `reader-host` and an ordinary zip tool write, files
+ * anywhere. Only what `reader-review` and an ordinary zip tool write, files
  * stored or deflated; one that's encrypted, or over 4 GB, is refused.
  */
 

@@ -1,7 +1,7 @@
 /**
  * `reader/review`: live pages served from elsewhere, with no disk, and what
  * comes of them by Import. The server here keeps what it serves in a Map,
- * as reader-host's Worker does in its storage.
+ * as reader-review's Worker does in its storage.
  */
 
 import { test, after } from 'node:test';
