@@ -32,6 +32,7 @@
 import fs from 'node:fs';
 import { splitPairs, noteAttrs } from '../features/rows.js';
 import { escapeHtml } from '../features/source.js';
+import { readModes, saidModes } from './modes.js';
 
 const CSS = fs.readFileSync(new URL('./columns.css', import.meta.url), 'utf8');
 
@@ -162,14 +163,15 @@ function masthead(meta, docTitle, more = '', said = []) {
   // A branch says what it's a branch of, not the hash of where it started.
   const of = typeof meta['branch-of'] === 'string' && /^(.+)@[0-9a-f]+$/.exec(meta['branch-of'].trim())?.[1];
   if (of) bits.push(`<span class="gm-branch-of">Branch of ${escapeHtml(of)}</span>`);
-  if (typeof meta.mode === 'string' && meta.mode.trim().toLowerCase() === 'commenting') bits.push('<span class="gm-mode">Commenting</span>');
+  // What a reviewer may do with it (src/modes.js): Commenting, Filling in, or both.
+  const modes = readModes(meta.mode);
+  if (modes) bits.push(`<span class="gm-mode">${saidModes(modes)}</span>`);
   // A live review page says until when, or why it can't be one (src/branches.js).
   if (typeof meta['live-until'] === 'string' && meta['live-until'].trim()) {
     const until = meta['live-until'].trim();
-    const commenting = typeof meta.mode === 'string' && meta.mode.trim().toLowerCase() === 'commenting';
-    bits.push(commenting
+    bits.push(modes
       ? `<span class="gm-live">Live until ${escapeHtml(until)}</span>`
-      : `<span class="gm-live gm-live-off">Not live: live-until needs mode: commenting</span>`);
+      : `<span class="gm-live gm-live-off">Not live: live-until needs mode: commenting, filling, or both</span>`);
   }
   bits.push(...extras, ...said);
 

@@ -287,7 +287,12 @@ mode: commenting
 ---
 ```
 
-It's held to on the pages a reviewer opens, a [review copy](exporting.md#a-review-copy) or a [live page](exporting.md#a-live-review-page): there only asides can be added, and its [form](forms.md#sent-for-review) filled in, its boxes ticked, its choices picked, its fields, blanks and dates filled in.
+It's held to on the pages a reviewer opens, a [review copy](exporting.md#a-review-copy) or a [live page](exporting.md#a-live-review-page): there only asides can be added.
+Its [form](forms.md#sent-for-review), if it has one, is shown as it stands, its boxes and fields greyed, as on a slide, so it's plain they're for reading, not for ticking, as on an agenda.
+
+A form to fill in says so too: `mode: filling` is for filling in its form and nothing else, as a survey is, with no asides; `mode: commenting, filling` is for both, and its byline says "Commenting and filling in".
+The words go in any order, with commas, spaces or `and` between them.
+A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why.
 A thread's box is yours to tick, as resolving a thread is the writer's.
 In reader it's a file as any other, whoever opens it, as reader is the writer's own: a reviewer declared there by your name, so you reply in your own colour, doesn't lock you out of it.
 

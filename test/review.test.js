@@ -118,9 +118,9 @@ async function open(html, { storage = {} } = {}) {
   return { window, document, $, $$, click, line, beside, write, downloads, names, kept, send };
 }
 
-test('only a branch in mode: commenting with a reviewer besides the writer is exported as a review copy', async () => {
+test('only a branch in a review mode with a reviewer besides the writer is exported as a review copy', async () => {
   const { dir, content: c, reviews: r } = folder();
-  await assert.rejects(r.exportCopy('story.md', { writer: 'Josh' }), /isn't in mode: commenting/);
+  await assert.rejects(r.exportCopy('story.md', { writer: 'Josh' }), /isn't sent for review: it needs mode: commenting, filling, or both/);
   fs.writeFileSync(path.join(dir, 'alone.md'), '---\nreviewer #: Josh\nmode: commenting\n---\n\nHi.\n');
   await assert.rejects(r.exportCopy('alone.md', { writer: 'Josh' }), /declares no reviewer but you/);
   const { name, html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh' });

@@ -1,6 +1,6 @@
 /**
  * Exporting: a document saved as one HTML file (src/export.js), or printed
- * from one; a branch in `mode: commenting` as a review copy that takes asides (src/review.js).
+ * from one; a branch in a review mode as a review copy that takes asides, answers, or both (src/review.js).
  *
  * That file draws nothing, so what the preview would draw (a diagram) is
  * drawn here first, in a frame of its own out of sight, and sent with the

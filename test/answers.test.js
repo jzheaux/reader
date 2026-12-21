@@ -1,5 +1,5 @@
 /**
- * A reviewer's answers on a branch in `mode: commenting` (gh-337): its
+ * A reviewer's answers on a branch in `mode: commenting, filling` (gh-337): its
  * boxes, choices, fields, blanks and dates filled in on a review copy, sent
  * back or imported, and on a live page, the last answer to a line winning;
  * and never the copy's own text, nor a thread's box.
@@ -44,7 +44,7 @@ const dirs = [];
 after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
 /** A folder with the form, and its branch for Maria with `keys` added, as branching makes it. */
-function folder(keys = 'mode: commenting\n') {
+function folder(keys = 'mode: commenting, filling\n') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reader-answers-'));
   dirs.push(dir);
   fs.writeFileSync(path.join(dir, 'walk.md'), FORM);
@@ -228,7 +228,7 @@ test('a review POSTed back carries its answers beside its asides, each checked',
 });
 
 test('a live page takes each answer as it\'s made, the last to answer a line having it, and the writer\'s text still the writer\'s', async () => {
-  const { file, reviews } = folder('mode: commenting\nlive-until: 2026-11-24\n');
+  const { file, reviews } = folder('mode: commenting, filling\nlive-until: 2026-11-24\n');
   const { id } = reviews.liveLink('walk.maria.md', { writer: 'Josh', now: NOW });
   const { html } = await reviews.livePage(id, { send: 'x', writer: 'Josh', now: NOW });
   const { live, send } = copyOf(html);
@@ -247,4 +247,69 @@ test('a live page takes each answer as it\'s made, the last to answer a line hav
   assert.throws(() => take([answer(src, '@ Your name:', '@ Your name: Ana', 'l5', 'field')]), /has changed in the branch/);
   now = fs.readFileSync(file, 'utf8');
   assert.match(now, /^@ Your full name: Theo$/m);
+});
+
+test('mode: is commenting, filling, or both, in any order and case; any other word makes it no review mode', async () => {
+  const { readModes, saidModes } = await import('../src/modes.js');
+  const { modesOf, notReviewed } = await import('../src/branches.js');
+  assert.deepEqual(readModes('commenting'), { commenting: true, filling: false });
+  assert.deepEqual(readModes('Filling'), { commenting: false, filling: true });
+  for (const both of ['commenting, filling', 'filling,commenting', 'commenting and filling', 'commenting filling']) {
+    assert.deepEqual(readModes(both), { commenting: true, filling: true }, both);
+  }
+  for (const no of ['', 'viewing', 'commenting, filing', ',', null]) assert.equal(readModes(no), null, String(no));
+  assert.deepEqual([readModes('commenting'), readModes('filling'), readModes('commenting, filling')].map(saidModes), ['Commenting', 'Filling in', 'Commenting and filling in']);
+  assert.equal(modesOf('Hi.'), null);
+  assert.match(notReviewed('Hi.'), /needs mode: commenting, filling, or both/);
+  assert.match(notReviewed('---\nmode: commenting, filing\n---\nHi.'), /its mode, commenting, filing, isn't commenting, filling, or both/);
+  assert.equal(notReviewed('---\nmode: filling\n---\nHi.'), null);
+  const { render } = await import('../src/render.js');
+  const byline = (mode) => /<span class="gm-mode">([^<]*)<\/span>/.exec(render(`---\ntitle: T\nmode: ${mode}\n---\nHi.\n`).body)?.[1] ?? null;
+  assert.deepEqual(['commenting', 'filling', 'commenting, filling', 'viewing'].map(byline), ['Commenting', 'Filling in', 'Commenting and filling in', null]);
+});
+
+test('a copy sent for comments only draws its form shut, takes no answer, and has nothing to do', async () => {
+  const { file, reviews } = folder('mode: commenting\n');
+  const { progressOf } = await import('../src/progress.js');
+  assert.deepEqual(progressOf(fs.readFileSync(file, 'utf8')), { done: 0, of: 0 }, 'its boxes aren\'t the reviewer\'s');
+  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: 'https://reader.example/api/send-back' });
+  assert.deepEqual(copyOf(html).modes, { commenting: true, filling: false });
+  const p = await open(html);
+  assert.match(p.$('.rv-said').textContent, /Write an aside beside any line/);
+  assert.ok(p.$('.gm-compose-add'), 'an aside can be written');
+  assert.ok([...p.document.querySelectorAll('input.task-box, input.choice-box')].every((b) => b.disabled), 'its boxes and choices are shut');
+  assert.equal(p.document.querySelector('.field-value[tabindex]'), null, 'no blank opens');
+  assert.ok(p.document.documentElement.classList.contains('rv-comments-only'), 'its Done buttons look shut');
+  await p.tick('- [ ] The opening');
+  assert.equal(p.kept()?.changes?.length ?? 0, 0, 'no answer kept');
+  await p.window.happyDOM.abort();
+  // Nor taken, sent or imported, though its asides are.
+  const { copy, send } = copyOf(html);
+  const src = sourceOf(html);
+  assert.throws(() => reviews.receive({ copy, changes: [answer(src, '- [ ] The opening', '- [x] The opening says what we do.', 'c1')] }, send.token), /sent for comments only/);
+  const aside = { kind: 'aside', id: 'c2', line: lineOf(src, '- [ ] The opening'), lineText: '- [ ] The opening says what we do.', alias: 'm', topics: [], text: 'Does it?' };
+  assert.equal(reviews.receive({ copy, changes: [aside] }, send.token).asides, 1);
+  assert.match(fs.readFileSync(file, 'utf8'), /^- \[ \] The opening says what we do\.\n~m \[ \] Does it\?$/m);
+});
+
+test('a page sent for filling in only has no composer, and takes no aside', async () => {
+  const copied = folder('mode: filling\n');
+  const p = await open((await copied.reviews.exportCopy('walk.maria.md', { writer: 'Josh' })).html);
+  assert.match(p.$('.rv-said').textContent, /Fill it in\./);
+  assert.equal(p.$('.gm-compose-add'), null, 'nothing to write an aside with');
+  assert.ok(p.$('input.task-box') && !p.$('input.task-box').disabled, 'its form is open');
+  await p.window.happyDOM.abort();
+  const { file, reviews } = folder('mode: filling\nlive-until: 2026-11-24\n');
+  const { progressOf } = await import('../src/progress.js');
+  assert.ok(progressOf(fs.readFileSync(file, 'utf8')).of > 0);
+  const { id } = reviews.liveLink('walk.maria.md', { writer: 'Josh', now: NOW });
+  const { html } = await reviews.livePage(id, { send: 'x', writer: 'Josh', now: NOW });
+  const { live, send, modes } = copyOf(html);
+  assert.deepEqual(modes, { commenting: false, filling: true });
+  const src = sourceOf(html);
+  const take = (changes) => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW });
+  const aside = { kind: 'aside', id: 'f1', line: lineOf(src, '@ Your name:'), lineText: '@ Your name:', alias: 'm', topics: [], text: 'Must I?' };
+  assert.throws(() => take([aside]), /sent for filling in only/);
+  assert.equal(take([answer(src, '@ Your name:', '@ Your name: Maria', 'f2', 'field')]).answers, 1);
+  assert.match(fs.readFileSync(file, 'utf8'), /^@ Your name: Maria$/m);
 });

@@ -8,14 +8,16 @@
  * merge to compare the main version with; a branch's own keys, `branch-of`,
  * `mode` and `live-until`, are left out when it's merged.
  *
- * `live-until: 2026-11-27` (or `2026-11-27 18:00`) serves a branch in
- * `mode: commenting` as a live review page until then (src/review.js), read
+ * `live-until: 2026-11-27` (or `2026-11-27 18:00`) serves a branch in a
+ * review mode (`mode: commenting`, `filling`, or both: src/modes.js) as a
+ * live review page until then (src/review.js), read
  * as `open-until:` is: a day alone is to the end of that day, by this
  * machine's clock.
  */
 
 import crypto from 'node:crypto';
 import { frontMatter } from '../static/markdown.js';
+import { readModes } from './modes.js';
 
 /** The keys a branch has for itself, which a merge leaves out. */
 export const BRANCH_KEYS = ['branch-of', 'mode', 'live-until'];
@@ -61,10 +63,24 @@ export function setKeys(text, entries) {
 /** `text` without the keys a branch has for itself. */
 export const dropBranchKeys = (text) => setKeys(text, Object.fromEntries(BRANCH_KEYS.map((k) => [k, null])));
 
-/** The mode `text`'s front matter says it's in, `commenting` (gh-324), or null. */
+/** The mode `text`'s front matter says it's in, as written, in lower case (`commenting, filling`), or null. */
 export function modeOf(text) {
   const v = frontMatter(split(text).lines)?.meta?.mode;
   return typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null;
+}
+
+/**
+ * What `text`, a branch, lets a reviewer do, as its mode says (src/modes.js):
+ * `{ commenting, filling }`, or null when it isn't in a review mode.
+ */
+export const modesOf = (text) => readModes(modeOf(text));
+
+/** Why `text` isn't in a review mode, or null when it is. */
+export function notReviewed(text) {
+  const mode = modeOf(text);
+  if (modesOf(text)) return null;
+  return mode == null ? 'it needs mode: commenting, filling, or both'
+    : `its mode, ${mode}, isn't commenting, filling, or both`;
 }
 
 /** What `text` says it's a branch of, `{ file, hash }`, or null. */
@@ -101,17 +117,17 @@ export function untilTime(written) {
  * Whether `text`, a branch, is a live review page at `now`: null when it
  * says no `live-until`; else `{ until, at, live, why }`, `until` as written,
  * `at` when it ends (null if it can't be read), and `why` it isn't live
- * when it isn't: no `mode: commenting`, a time that can't be read, or past.
+ * when it isn't: not in a review mode, a time that can't be read, or past.
  */
 export function liveOf(text, now = Date.now()) {
   const meta = frontMatter(split(text).lines)?.meta;
   const until = typeof meta?.['live-until'] === 'string' ? meta['live-until'].trim() : null;
   if (!until) return null;
   const at = untilTime(until);
-  const why = modeOf(text) !== 'commenting' ? 'it needs mode: commenting to be served'
-    : at == null ? `its live-until can't be read: ${until}`
+  const why = notReviewed(text)
+    ?? (at == null ? `its live-until can't be read: ${until}`
       : now >= at ? 'its live-until has passed'
-        : null;
+        : null);
   return { until, at, live: !why, why };
 }
 
@@ -127,7 +143,7 @@ export function stateOf(text, { now = Date.now() } = {}) {
   const written = frontMatter(split(text).lines)?.meta?.['open-until'];
   const said = { openUntil: typeof written === 'string' ? written.trim() : null, liveUntil: live?.until ?? null };
   if (!live) return { state: null, why: 'it has no live-until', ...said };
-  if (!live.live) return live.at != null && now >= live.at && modeOf(text) === 'commenting' ? { state: 'closed', why: live.why, ...said } : { state: null, why: live.why, ...said };
+  if (!live.live) return live.at != null && now >= live.at && modesOf(text) ? { state: 'closed', why: live.why, ...said } : { state: null, why: live.why, ...said };
   const closes = openUntilOf(text);
   return { state: closes != null && now >= closes ? 'read-only' : 'open', why: null, ...said };
 }

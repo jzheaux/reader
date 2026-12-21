@@ -437,8 +437,9 @@
     if (theme.textContent !== m.css) theme.textContent = m.css;
     dim = Boolean(m.dim);
     // Whether the page can be worked, settled before the features put back
-    // what they kept: a slide can't be (features/blank.js).
-    Preview.workable = !m.deck;
+    // what they kept: a slide can't be, nor a page drawn not to be filled
+    // in, as a review copy sent for comments only is (features/blank.js).
+    Preview.workable = !m.deck && m.fill !== false;
     // Run, in Work or on a slide, rather than written, in Edit.
     Preview.running = Boolean(m.deck || m.working);
     // Whether it's a slide, known to the features as they put back what they kept.

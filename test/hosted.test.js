@@ -16,7 +16,7 @@ const dirs = [];
 after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
 const NOW = new Date(2027, 0, 10).getTime();
-const front = (reviewers, rest = '') => `---\ntype: workbook\nreviewer #: Josh\n${reviewers}mode: commenting\nopen-until: 2027-01-24\nlive-until: 2027-01-31\n${rest}---\n`;
+const front = (reviewers, rest = '') => `---\ntype: workbook\nreviewer #: Josh\n${reviewers}mode: commenting, filling\nopen-until: 2027-01-24\nlive-until: 2027-01-31\n${rest}---\n`;
 const BODY = '\n<!-- not for them -->\nHello.\n\n- [ ] Read it.\n';
 const ONE = `${front('reviewer k: Ana\n')}${BODY}`;
 const TWO = `${front('reviewer k: Ana\nreviewer r: Ben\n')}${BODY}`;
@@ -101,7 +101,7 @@ test('a page is open until its open-until, read-only until its live-until, then 
   assert.equal(at(2027, 0, 31, 23, 59), 'read-only');
   assert.equal(at(2027, 1, 1), 'closed');
   assert.equal(stateOf(ONE.replace(/open-until.*\n/, ''), { now: new Date(2027, 0, 31).getTime() }).state, 'open');
-  assert.deepEqual(stateOf(ONE.replace('mode: commenting\n', '')).state, null);
+  assert.deepEqual(stateOf(ONE.replace('mode: commenting, filling\n', '')).state, null);
   const f = folder(ONE, 'story.ana.md');
   const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
   await assert.rejects(s.write('k', 'Hello.', 'Late.', { now: new Date(2027, 0, 25).getTime() }), /closed for asides/);

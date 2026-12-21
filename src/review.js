@@ -1,7 +1,8 @@
 /**
- * Review copies (#68): a branch in
- * `mode: commenting`, exported as one HTML file that takes a reviewer's
- * asides, and what comes back of it, taken into the branch.
+ * Review copies (#68): a branch in a review mode (`mode: commenting`,
+ * `filling`, or both: src/modes.js), exported as one HTML file that takes a
+ * reviewer's asides, or what they fill in, or both, as its mode says, and
+ * what comes back of it, taken into the branch.
  *
  *   const reviews = createReviews(content);
  *   const { copy, name, html } = await reviews.exportCopy('story.maria.md', { writer: 'Josh' });
@@ -35,7 +36,7 @@ import { blankComments } from '../features/source.js';
 import { exportHtml } from './export.js';
 import { isDeck } from './slides.js';
 import { DOC_EXTS, PathError } from './content.js';
-import { modeOf, liveOf, openUntilOf, branchOf, setKeys } from './branches.js';
+import { modesOf, notReviewed, liveOf, openUntilOf, branchOf, setKeys } from './branches.js';
 import { frontMatter } from '../static/markdown.js';
 import { KINDS, answerable, answersIn, applyAnswers, checkAnswer, insertAnswers, clearedLines } from './answers.js';
 
@@ -118,12 +119,14 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
     ...(content.bytes && { bytes: (rel) => content.bytes(rel) }),
     statFile: (rel) => content.statFile(rel),
   };
-  const options = { drawn, source: true, version: id, live: true, lines: true, offline: true };
+  // What the reviewer may do: a form not for filling in is drawn shut, as on a slide.
+  const modes = modesOf(src) ?? { commenting: false, filling: false };
+  const options = { drawn, source: true, version: id, live: true, lines: true, offline: true, fill: modes.filling };
   const { inlined } = exportHtml(sending, file, options);
   // A server with no disk has them already bundled (reviewScripts, build/index.js).
   const { preview, page } = await (content.pageScripts?.() ?? pageScripts(src));
   const { stem } = parts(path.posix.basename(file));
-  const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
+  const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, modes, reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
   const scripts = [{ text: preview }, { text: `window.ReviewCopy = ${json(copy)};\n` }, { text: page }];
   // It reaches the one address it sends to, if any, and nothing else.
   const { html } = exportHtml(sending, file, { ...options, scripts, ...(send && { policy: { connect: [send.url] } }) });
@@ -184,8 +187,12 @@ const reviewIn = (exported, returned) => answersIn(exported, returned, { lines: 
  * asides are each one's, `[{ name, asides }]`.
  */
 function take(current, exported, { answers, rest }, reviewers) {
-  const { added, insert } = asides();
+  const { added, insert, Refused } = asides();
   const blocks = rest === String(exported).split(/\r?\n/).join('\n') ? [] : added(exported, rest, { reviewers });
+  // Only what its mode lets a reviewer do (src/modes.js), as the page it was sent as had it.
+  const modes = modesOf(exported) ?? { commenting: false, filling: false };
+  if (answers.length && !modes.filling) throw new Refused('It\'s sent for comments only: its form isn\'t for filling in');
+  if (blocks.length && !modes.commenting) throw new Refused('It\'s sent for filling in only: it takes no asides');
   const seen = blankComments(current);
   const answered = answers.length ? insertAnswers(current, exported, answers, seen) : current;
   // The copy as answered, and the branch as it now is, compared with their
@@ -425,7 +432,7 @@ export function createReviews(content) {
     },
 
     /**
-     * Exports `file`, a branch in `mode: commenting`, as a review copy:
+     * Exports `file`, a branch in a review mode, as a review copy:
      * `{ copy, name, html }`. Who reviews it is one of the reviewers it
      * declares but `writer`, picked on the page when there are several.
      * With `send`, the address a review may be sent back to (#69), the page
@@ -434,7 +441,8 @@ export function createReviews(content) {
     async exportCopy(file, { drawn, send, writer = '' } = {}) {
       if (!DOC_EXTS.has(path.posix.extname(String(file)).toLowerCase())) throw new PathError(`not a document: ${file}`);
       const { text } = content.read(file);
-      if (modeOf(text) !== 'commenting') throw new PathError(`${file} isn't in mode: commenting`);
+      const why = notReviewed(text);
+      if (why) throw new PathError(`${file} isn't sent for review: ${why}`);
       if (isDeck(text)) throw new PathError('A deck can\'t be sent as a review copy yet: its asides can\'t be written from a slide');
       const reviewers = reviewersOf(file, text, { writer, base: baseOf(text) });
       const id = crypto.randomBytes(16).toString('base64url');

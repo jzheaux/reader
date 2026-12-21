@@ -3,15 +3,18 @@
  * (`## [ ] Home page`) done, out of all of them, as each says whether it's
  * done, by its own `[x]` or by everything in it being done. With none, the
  * boxes and the questions on the page, as `progress:[]` counts them. A
- * thread's box is the writer's, so it isn't counted.
+ * thread's box is the writer's, so it isn't counted. A branch sent for
+ * comments only (src/modes.js) has nothing to do: its form isn't for filling in.
  */
 
 import { render } from './render.js';
+import { modesOf } from './branches.js';
 
 const ASIDE = /^[ \t]*~/;
 
 /** `{ done, of }` for `text`; `of` is 0 when there's nothing on it to do. */
 export function progressOf(text) {
+  if (modesOf(text)?.filling === false) return { done: 0, of: 0 };
   const lines = String(text).split(/\r?\n/);
   const sections = [];
   const others = [];

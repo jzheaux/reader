@@ -1,6 +1,6 @@
 /**
  * Review copies from the file list (gh-68): a
- * branch in `mode: commenting` is exported as a review copy, its row's
+ * branch in a review mode (src/modes.js) is exported as a review copy, its row's
  * Export, and the copy a reviewer sends back as a file is imported here,
  * by the Import beside New, its asides taken into its branch
  * (src/review.js). Nothing is written but the branch.

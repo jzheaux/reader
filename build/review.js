@@ -2,7 +2,12 @@
  * A review copy's own script (#68, src/review.js), bundled with reader's
  * renderer into one classic script, written into the page after the
  * preview's scripts and `window.ReviewCopy`, what the copy is: `{ copy,
- * file, reviewers, name, reads, drawn, images, send? }`.
+ * file, reviewers, name, modes, reads, drawn, images, send? }`.
+ *
+ * Its `modes`, `{ commenting, filling }`, are what the branch's `mode:` lets
+ * the reviewer do (src/modes.js): without commenting, there's no composer,
+ * and without filling, its form is drawn shut, as a slide's is. A copy made
+ * before it said so does both, as every copy did then.
  *
  * The page is the preview on its own (`Preview.alone`, gh-317), and the
  * composer (gh-320) writes on it as the reviewer: one of `reviewers`,
@@ -47,6 +52,8 @@ const KEY = `reader-review:${copy?.copy}${copy?.as == null ? '' : `:${copy.as}`}
 const back = source?.back ?? null;
 // A live page, served by the writer's reader.
 const live = copy?.live ?? null;
+// What the reviewer may do here: write asides, fill in the form, or both.
+const modes = copy?.modes ?? { commenting: true, filling: true };
 
 /** What's been written of this copy in this browser, who wrote it, and when it was sent back: `{ changes, who, sentAt }`. */
 function loaded() {
@@ -125,9 +132,9 @@ function draw() {
     if (Object.hasOwn(copy.reads ?? {}, rel)) return copy.reads[rel];
     throw new Error(`${rel} wasn't sent with the copy`);
   };
-  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined });
+  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined, fill: modes.filling });
   const body = out.body.replace(IMG_SRC, inline).replace(BACKDROP_URL, inline);
-  const data = { type: 'render', css: out.css, body, working: true, source: page.src, writer: who()?.name ?? '' };
+  const data = { type: 'render', css: out.css, body, working: true, fill: modes.filling, source: page.src, writer: who()?.name ?? '' };
   // To the preview's scripts, as from the page itself (Preview.fromApp).
   window.dispatchEvent(new MessageEvent('message', { data, source: window, origin: location.origin }));
   document.body.append(bar);
@@ -149,6 +156,7 @@ function textOf(at) {
 function sink(record) {
   if (state.sentAt) throw new Error('This copy has been sent back: nothing more can be sent from it.');
   if (live?.closed) throw new Error('This page is closed for asides: it takes no more.');
+  if (!modes.commenting) throw new Error('This page is for filling in only: it takes no asides.');
   const why = asides.textRefused(record.text.trim());
   if (why) throw new Error(`It can’t be sent back as it is: ${why}.`);
   const line = asides.sentLine(page.src, page.origin, record.line);
@@ -183,6 +191,7 @@ function answer(edits) {
   if (!me) return no('Who’s reviewing? Pick your name first, then fill it in.');
   if (state.sentAt || back) return no('This copy has been sent back: nothing more can be sent from it.');
   if (live?.closed) return no('This page is closed: it takes nothing more.');
+  if (!modes.filling) return no('This page is for comments only: its form isn’t for filling in.');
   const sent = source.src.split(/\r?\n/);
   let changes = state.changes.slice();
   for (const e of edits) {
@@ -240,6 +249,8 @@ const STYLE = `
 .rv-send:focus-visible, .rv-who:focus-visible { outline: 2px solid var(--gm-accent, Highlight); outline-offset: 2px; }
 @media (forced-colors: active) { .rv-send, .rv-who { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
 @media print { .rv-bar { display: none; } }
+/* Sent for comments only: a Done button is shut, as the boxes beside it are, and looks it. */
+.rv-comments-only .section-done:disabled { opacity: 0.5; }
 `;
 const bar = document.createElement('div');
 bar.className = 'rv-bar';
@@ -272,7 +283,11 @@ function told(changes) {
   return [notes && plural(notes), answers && `${answers} answer${answers === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || plural(0);
 }
 // What the reviewer can do here, before they've done any.
-const hint = () => (openLines().size ? 'Fill it in, or write an aside beside any line' : 'Write an aside beside any line');
+function hint() {
+  const fill = modes.filling && openLines().size;
+  if (!modes.commenting) return fill ? 'Fill it in' : 'There’s nothing here to fill in';
+  return fill ? 'Fill it in, or write an aside beside any line' : 'Write an aside beside any line';
+}
 
 function say(text) {
   note = text;
@@ -391,7 +406,10 @@ async function flush() {
 send.addEventListener('click', async () => {
   if (live) return flush();
   if (state.sentAt) return;
-  if (!state.changes.length) return say('Nothing to send yet: fill something in, or write an aside beside a line, first.');
+  if (!state.changes.length) {
+    const first = [modes.filling && 'fill something in', modes.commenting && 'write an aside beside a line'].filter(Boolean).join(', or ');
+    return say(`Nothing to send yet: ${first}, first.`);
+  }
   const changes = state.changes;
   let why = '';
   if (copy.send) {
@@ -442,12 +460,13 @@ let started = false;
 function start() {
   if (started || back || state.sentAt || !who() || live?.closed) return;
   started = true;
-  window.Asides.setUp({ sink, me: who().name });
+  if (modes.commenting) window.Asides.setUp({ sink, me: who().name });
   draw();
 }
 
 if (asides && copy && source) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
+  document.documentElement.classList.toggle('rv-comments-only', !modes.filling);
   ready(source.src).then(() => {
     settle();
     start();

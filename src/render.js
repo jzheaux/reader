@@ -81,6 +81,8 @@ export function titleOf(meta, file) {
  * time, in ms, that the page is drawn as of (now, if not given): a page past
  * the time its front matter says it's open until is drawn as a record.
  * `layout` is how much of a page this is, when it isn't all of one: see columns.js.
+ * `fill`, false, draws its form shut, as a slide's is, wherever it's drawn:
+ * a review copy sent for comments only (src/modes.js).
  */
 export function render(src, options) {
   return renderWith(md, FEATURES, src, options);
@@ -97,10 +99,10 @@ export function makeRenderer(features) {
 }
 
 /** render(), by `md`, built from `features`. */
-function renderWith(md, features, src, { file, read, line = 0, shared = {}, frontMatter, lines = false, background, fonts, drawn, for: purpose = 'preview', now, layout } = {}) {
+function renderWith(md, features, src, { file, read, line = 0, shared = {}, frontMatter, lines = false, background, fonts, drawn, for: purpose = 'preview', now, layout, fill = true } = {}) {
   if (!PURPOSES.includes(purpose)) throw new Error(`A page is drawn for one of ${PURPOSES.join(', ')}, not ${purpose}`);
   const text = src || '';
-  const drawing = { for: purpose, what: layout && layout !== 'page' ? 'part' : 'file', lines: Boolean(lines) };
+  const drawing = { for: purpose, what: layout && layout !== 'page' ? 'part' : 'file', lines: Boolean(lines), fill: fill !== false };
   const env = { lineBase: line, file, read, shared, frontMatter, drawn, drawing, now, [LINES]: lines };
   const tokens = md.parse(text, env);
   const meta = env.frontMatter || {};

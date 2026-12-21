@@ -18,7 +18,7 @@ saved whole, `---` parts and all, with its masthead.
 
 ## A review copy
 
-To send a document to someone who doesn't have reader, branch it (the branch icon on its row), and in the branch's front matter say who reviews it and that it's for commenting:
+To send a document to someone who doesn't have reader, branch it (the branch icon on its row), and in the branch's front matter say who reviews it and that it's for commenting, filling in its form, or both ([For commenting](asides.md#for-commenting)):
 
 ```markdown
 ---
@@ -33,7 +33,7 @@ Put what's only for the reviewer, such as how to review it, in an [`::: unmerged
 
 **Export** on the branch's row then saves `story.draft.review.html`, one file to email or AirDrop, that opens in any browser and reads as the preview does, with the margin beside it.
 The reviewer writes asides there as you do in reader, beside a line, about words they select, or as a reply, each in their name.
-They fill in its [form](forms.md#sent-for-review) as you would in Work: its boxes, choices, fields, blanks and dates.
+In `mode: commenting, filling`, or `filling` alone, they fill in its [form](forms.md#sent-for-review) as you would in Work: its boxes, choices, fields, blanks and dates.
 Whose name is found without asking when it can be: the reviewer the branch is named for (`part-1.jack.md` is Jack's, by first name or whole name, lower case, accents dropped); else the one reviewer the branch declares that the text it started from doesn't; else the only reviewer besides you.
 When none of those comes down to one person, the page asks once who's reviewing.
 A thread's box is yours to tick, so on the copy it can't be.
@@ -77,7 +77,7 @@ The copy can reach that one address and nothing else, and your reader takes only
 ## A live review page
 
 Rather than send a file, reader can serve the branch itself, for as long as you say.
-Add `live-until:` to a branch in `mode: commenting`, with a day, or a day and a time, as [`open-until:`](forms.md) takes them:
+Add `live-until:` to a branch in `mode: commenting`, `filling`, or both, with a day, or a day and a time, as [`open-until:`](forms.md) takes them:
 
 ```markdown
 ---
@@ -97,8 +97,8 @@ A page shared by several reviewers is worked on together: the last to answer a l
 One that can't be sent is kept in their browser, says so, and goes with their next, by **Send again**, or when they open the page again.
 A branch with an `open-until:` that has passed is shown as a record, with nothing more to write.
 
-The page is gone, its address answering as one that never was, once `live-until` has passed, or the branch is merged or moved to the trash, or isn't in `mode: commenting`.
-A branch with `live-until:` but no `mode: commenting` isn't served, and its byline says so.
+The page is gone, its address answering as one that never was, once `live-until` has passed, or the branch is merged or moved to the trash, or isn't in a review mode.
+A branch with `live-until:` but no review mode isn't served, and its byline says so.
 `live-until` is the branch's own, like `branch-of` and `mode`: merging leaves it out.
 
 ## A live review page on the web

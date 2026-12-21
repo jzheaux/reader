@@ -140,6 +140,8 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g
  *   each line's of a paragraph, as the preview has them.
  * - `live`: true to draw it as the preview does, for the preview's scripts
  *   to work: the legend's filters, a box's toggles.
+ * - `fill`: false to draw its form shut, as on a slide: shown as it stands,
+ *   and not to be filled in, as on a review copy sent for comments only.
  * - `images`: `'linked'` to leave each image its address, for a page whose
  *   server serves them, rather than put it in.
  *
@@ -149,12 +151,12 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g
  * for a script that draws the page again to put in too.
  */
 export function exportHtml(content, file, options = {}) {
-  const { drawn, linked = new Set(), source = false, version, send, scripts = [], stylesheets = [], policy: add, lines = false, live = false, images = 'inline', offline = false } = options;
+  const { drawn, linked = new Set(), source = false, version, send, scripts = [], stylesheets = [], policy: add, lines = false, live = false, images = 'inline', offline = false, fill = true } = options;
   if (!['inline', 'linked'].includes(images)) throw new TypeError(`images is 'inline' or 'linked', not ${JSON.stringify(images)}`);
   const read = (rel) => content.read(rel).text;
   const text = content.read(file).text;
   const purpose = live ? 'preview' : 'export';
-  const out = (isDeck(text) && deck(text, { file, read, drawn, lines, for: purpose })) || render(text, { file, read, drawn, lines, for: purpose });
+  const out = (isDeck(text) && deck(text, { file, read, drawn, lines, for: purpose })) || render(text, { file, read, drawn, lines, for: purpose, fill });
   const missing = [];
   const inlined = {};
   const inline = (m, before, src, after) => {
