@@ -20,6 +20,9 @@
  *
  * `at:` and `time:` lines are for reader, so they come out of the notes
  * shown; a clock line is the speaker's own, and stays.
+ *
+ * A document's `time:`, read the same way, is how long it takes to read or
+ * work through, and its byline says so in words (`aboutTime`).
  */
 
 const UNITS = { h: 3600, m: 60, s: 1 };
@@ -34,6 +37,24 @@ export function duration(text) {
   if (!m) return null;
   return Math.round(Number(m[1]) * UNITS[(m[2] || 'm')[0].toLowerCase()]);
 }
+
+/**
+ * `seconds` as a byline says how long something takes: `About 45 minutes`,
+ * `About an hour and a half`, `About 2 hours 15 minutes`; to the minute.
+ */
+export function aboutTime(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 1) return 'Under a minute';
+  if (minutes < 60) return `About ${minutes === 1 ? 'a minute' : `${minutes} minutes`}`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!rest) return `About ${hours === 1 ? 'an hour' : `${hours} hours`}`;
+  if (rest === 30) return hours === 1 ? 'About an hour and a half' : `About ${hours}½ hours`;
+  return `About ${hours} hour${hours === 1 ? '' : 's'} ${rest} minute${rest === 1 ? '' : 's'}`;
+}
+
+/** How long front matter `meta` says it takes (`time:`), in seconds, or null. */
+export const timeOf = (meta) => (typeof meta?.time === 'string' ? duration(meta.time) : null);
 
 /** `0:12` (h:mm), or a duration -> seconds from the start, or null. */
 export function clockTime(text) {

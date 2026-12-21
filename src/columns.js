@@ -33,6 +33,7 @@ import fs from 'node:fs';
 import { splitPairs, noteAttrs } from '../features/rows.js';
 import { escapeHtml, escapeAttr } from '../features/source.js';
 import { besideOf } from './beside.js';
+import { aboutTime, timeOf } from './pacing.js';
 import { readModes, saidModes } from './modes.js';
 
 const CSS = fs.readFileSync(new URL('./columns.css', import.meta.url), 'utf8');
@@ -170,6 +171,10 @@ function masthead(meta, docTitle, more = '', said = []) {
   // A branch says what it's a branch of, not the hash of where it started.
   const of = typeof meta['branch-of'] === 'string' && /^(.+)@[0-9a-f]+$/.exec(meta['branch-of'].trim())?.[1];
   if (of) bits.push(`<span class="gm-branch-of">Branch of ${escapeHtml(of)}</span>`);
+  // How long it takes to read or work through, when it says (`time:`, src/pacing.js); a time
+  // it can't read isn't shown. A deck of slides' is its talk's, for the speaker view alone.
+  const takes = String(meta.type ?? '').trim().toLowerCase() === 'slides' ? null : timeOf(meta);
+  if (takes != null && takes > 0) bits.push(`<span class="gm-time">${aboutTime(takes)}</span>`);
   // What it's about, when that's elsewhere (src/beside.js): a link to it.
   const beside = besideOf(meta.beside);
   if (beside) bits.push(`<span class="gm-beside">Beside <a href="${escapeAttr(beside)}">${escapeHtml(new URL(beside).host)}</a></span>`);

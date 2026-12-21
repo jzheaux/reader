@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { frontMatter } from '../static/markdown.js';
 import { readModes } from './modes.js';
 import { besideOf } from './beside.js';
+import { timeOf } from './pacing.js';
 
 /** The keys a branch has for itself, which a merge leaves out. */
 export const BRANCH_KEYS = ['branch-of', 'mode', 'live-until'];
@@ -75,6 +76,9 @@ export function modeOf(text) {
  * `{ commenting, filling }`, or null when it isn't in a review mode.
  */
 export const modesOf = (text) => readModes(modeOf(text));
+
+/** How long `text` says it takes (`time:`, src/pacing.js), in seconds, or null. */
+export const timeIn = (text) => timeOf(frontMatter(split(text).lines)?.meta);
 
 /** The address `text`'s `beside:` gives (src/beside.js), or null. */
 export const besideIn = (text) => besideOf(frontMatter(split(text).lines)?.meta?.beside);
