@@ -52,6 +52,28 @@ When you're done with the branch, **Merge** on its row (beside the star) writes 
 If the main version has changed since you branched, the two are merged line by line, as git merges: changes to different lines are both kept.
 If you both changed the same lines, it's refused, naming them, and the branch stays.
 
+### What it's about, beside it
+
+When what's reviewed is somewhere else, as a website is for a worksheet that walks through it, say where with `beside:`:
+
+```markdown
+---
+reviewer m: Maria
+mode: commenting, filling
+beside: https://example.org/
+---
+```
+
+The byline links to it, wherever the document is read.
+On the copy, and on a [live page](#a-live-review-page), it's shown in a frame beside the document, so the reviewer needn't go back and forth between them.
+A link in the document to the same site opens there, rather than in a tab of its own; with a key held, or to anywhere else, a link opens as it always does.
+The frame says where it is, opens in a tab of its own with **Open in a new tab**, and is hidden with **Hide**, and shown again with **Show the site** in the bar.
+Its edge is dragged, or moved with the arrow keys, to make it wider or narrower, and the page remembers both.
+On a narrow window, as a phone's, it isn't shown at first, and takes the whole window when it is.
+
+Only an address on the web, `http:` or `https:`, is one; the page may frame that site and no other.
+A site that won't be framed shows nothing there, so **Open in a new tab** is always at hand.
+
 ### Sent straight back
 
 When reader can be reached from other devices ([`--host`, `--allow-host`, `--review-host` or `--tailscale`](install.md#from-another-device)), the copy it saves knows where it came from.

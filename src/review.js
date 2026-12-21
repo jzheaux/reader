@@ -36,7 +36,7 @@ import { blankComments } from '../features/source.js';
 import { exportHtml } from './export.js';
 import { isDeck } from './slides.js';
 import { DOC_EXTS, PathError } from './content.js';
-import { modesOf, notReviewed, liveOf, openUntilOf, branchOf, setKeys } from './branches.js';
+import { modesOf, besideIn, notReviewed, liveOf, openUntilOf, branchOf, setKeys } from './branches.js';
 import { frontMatter } from '../static/markdown.js';
 import { KINDS, answerable, answersIn, applyAnswers, checkAnswer, insertAnswers, clearedLines } from './answers.js';
 
@@ -126,10 +126,13 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
   // A server with no disk has them already bundled (reviewScripts, build/index.js).
   const { preview, page } = await (content.pageScripts?.() ?? pageScripts(src));
   const { stem } = parts(path.posix.basename(file));
-  const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, modes, reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
+  // What it's about, shown in a frame beside it (src/beside.js), which its policy lets it frame.
+  const beside = besideIn(src);
+  const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, modes, ...(beside && { beside }), reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
   const scripts = [{ text: preview }, { text: `window.ReviewCopy = ${json(copy)};\n` }, { text: page }];
   // It reaches the one address it sends to, if any, and nothing else.
-  const { html } = exportHtml(sending, file, { ...options, scripts, ...(send && { policy: { connect: [send.url] } }) });
+  const add = { ...(send && { connect: [send.url] }), ...(beside && { frame: [new URL(beside).origin] }) };
+  const { html } = exportHtml(sending, file, { ...options, scripts, ...(Object.keys(add).length && { policy: add }) });
   return { name: `${stem}.review.html`, html };
 }
 

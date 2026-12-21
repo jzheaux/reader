@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import { frontMatter } from '../static/markdown.js';
 import { readModes } from './modes.js';
+import { besideOf } from './beside.js';
 
 /** The keys a branch has for itself, which a merge leaves out. */
 export const BRANCH_KEYS = ['branch-of', 'mode', 'live-until'];
@@ -74,6 +75,9 @@ export function modeOf(text) {
  * `{ commenting, filling }`, or null when it isn't in a review mode.
  */
 export const modesOf = (text) => readModes(modeOf(text));
+
+/** The address `text`'s `beside:` gives (src/beside.js), or null. */
+export const besideIn = (text) => besideOf(frontMatter(split(text).lines)?.meta?.beside);
 
 /** Why `text` isn't in a review mode, or null when it is. */
 export function notReviewed(text) {

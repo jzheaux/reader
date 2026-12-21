@@ -335,3 +335,49 @@ test('a page sent for review heads its columns Document and Comments, with how t
   assert.doesNotMatch(render(FORM).body, /gm-colheads/, 'a page of one\'s own has none, as before');
   assert.match(render('---\nspeaker: Me\n---\nHi.\n~ So?\n').body, /<div>Me<\/div><div class="gm-h-aside">Listener<\/div>/, 'nor any hint');
 });
+
+test('beside: shows what the page is about in a frame beside it, where a link to the same site opens; anything else isn\'t one', async () => {
+  const { besideOf } = await import('../src/beside.js');
+  assert.equal(besideOf('https://example.org'), 'https://example.org/');
+  assert.equal(besideOf('"http://example.org/a b"'), 'http://example.org/a%20b');
+  for (const no of ['javascript:alert(1)', 'ftp://example.org/', 'example.org', '', null]) assert.equal(besideOf(no), null, String(no));
+  const { render } = await import('../src/render.js');
+  assert.match(render('---\nbeside: https://example.org/start\n---\nHi.\n').body, /<span class="gm-beside">Beside <a href="https:\/\/example\.org\/start">example\.org<\/a><\/span>/);
+  assert.doesNotMatch(render('---\nbeside: javascript:alert(1)\n---\nHi.\n').body, /gm-beside|javascript/, 'neither linked nor shown as written');
+
+  const { file, reviews } = folder('mode: commenting, filling\nbeside: https://site.example/\n');
+  fs.appendFileSync(file, '\nSee [the events](https://site.example/events) and [elsewhere](https://other.example/).\n');
+  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh' });
+  assert.equal(copyOf(html).beside, 'https://site.example/');
+  assert.match(html, /frame-src https:\/\/site\.example[;"]/, 'its policy lets it frame that site, and only that');
+  const p = await open(html);
+  const pane = p.$('.rv-beside');
+  assert.equal(pane?.parentElement, p.document.documentElement, 'outside the body, which each drawing replaces');
+  const frame = pane.querySelector('iframe');
+  assert.equal(frame.getAttribute('src'), 'https://site.example/');
+  assert.equal(frame.referrerPolicy, 'no-referrer');
+  const press = (a) => {
+    const e = new p.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    a.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  assert.ok(press(p.$('a[href="https://site.example/events"]')), 'the same site opens beside it');
+  assert.equal(frame.getAttribute('src'), 'https://site.example/events');
+  assert.equal(pane.querySelector('.rv-beside-out').href, 'https://site.example/events');
+  assert.match(pane.querySelector('.rv-beside-where').textContent, /^site\.example\/events$/);
+  assert.ok(p.document.documentElement.classList.contains('rv-beside-on'));
+  assert.ok(!press(p.$('a[href="https://other.example/"]')), 'anywhere else is the browser\'s');
+  await p.tick('- [ ] The opening');
+  assert.equal(p.$('.rv-beside iframe'), frame, 'the same frame, not loaded again, once the page is drawn again');
+  pane.querySelector('.rv-beside-hide').click();
+  assert.ok(!p.document.documentElement.classList.contains('rv-beside-on'));
+  assert.equal(p.$('.rv-site').hidden, false, 'Show the site, in the bar');
+  p.$('.rv-site').click();
+  assert.ok(p.document.documentElement.classList.contains('rv-beside-on'));
+  await p.window.happyDOM.abort();
+
+  const plain = folder('mode: commenting\n');
+  const without = (await plain.reviews.exportCopy('walk.maria.md', { writer: 'Josh' })).html;
+  assert.doesNotMatch(without, /frame-src/);
+  assert.equal(copyOf(without).beside, undefined);
+});
