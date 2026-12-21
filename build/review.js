@@ -132,7 +132,7 @@ function draw() {
     if (Object.hasOwn(copy.reads ?? {}, rel)) return copy.reads[rel];
     throw new Error(`${rel} wasn't sent with the copy`);
   };
-  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined, fill: modes.filling });
+  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined, fill: modes.filling, review: modes });
   const body = out.body.replace(IMG_SRC, inline).replace(BACKDROP_URL, inline);
   const data = { type: 'render', css: out.css, body, working: true, fill: modes.filling, source: page.src, writer: who()?.name ?? '' };
   // To the preview's scripts, as from the page itself (Preview.fromApp).

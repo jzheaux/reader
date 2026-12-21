@@ -121,7 +121,7 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
   };
   // What the reviewer may do: a form not for filling in is drawn shut, as on a slide.
   const modes = modesOf(src) ?? { commenting: false, filling: false };
-  const options = { drawn, source: true, version: id, live: true, lines: true, offline: true, fill: modes.filling };
+  const options = { drawn, source: true, version: id, live: true, lines: true, offline: true, fill: modes.filling, review: modes };
   const { inlined } = exportHtml(sending, file, options);
   // A server with no disk has them already bundled (reviewScripts, build/index.js).
   const { preview, page } = await (content.pageScripts?.() ?? pageScripts(src));

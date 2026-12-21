@@ -81,17 +81,20 @@ export const LIGHT_COLOURS = CSS.match(/\/\* colours, light \*\/\n:root \{([^}]*
  * @param {object} env the env they were parsed with
  * @param {object} [opts]
  * @param {boolean} [opts.headings=true] show the column headings
+ * @param {{commenting: boolean}|null} [opts.review] the modes of a page drawn
+ *   for a reviewer: its headings are "Document" and "Comments", and the
+ *   margin's says how to write one, or is empty where they can't
  * @param {string} [opts.title]
  * @param {'page'|'part'|'slide'|'cover'} [opts.layout='page']
  * @returns {{css: string, body: string, title: string}}
  */
-export function columns(md, tokens, env, { headings = true, title, layout = 'page' } = {}) {
+export function columns(md, tokens, env, { headings = true, title, layout = 'page', review = null } = {}) {
   const meta = env.frontMatter || {};
   const pairs = splitPairs(tokens, env.margin || []);
   const docTitle = title || meta.title || 'Notes';
 
-  const speakerLabel = meta.speaker || 'Speaker';
-  const listenerLabel = meta.listener || meta.author || 'Listener';
+  const speakerLabel = meta.speaker || (review ? 'Document' : 'Speaker');
+  const listenerLabel = meta.listener || (review ? 'Comments' : meta.author || 'Listener');
 
   const speak = (speaker) => (speaker.length ? md.renderer.render(speaker, md.options, env) : '');
   const row = (speakerHtml, notes) => {
@@ -108,8 +111,11 @@ export function columns(md, tokens, env, { headings = true, title, layout = 'pag
 
   const body = layout === 'slide' ? slideBody(pairs, speak, row, rows) : rows(pairs).join('\n');
 
+  // A reviewer who can't comment has nothing to head the margin with.
+  const margin = review && !review.commenting ? ''
+    : `${escapeHtml(listenerLabel)}${review ? '<span class="gm-h-hint">Write beside any line</span>' : ''}`;
   const colheads = headings
-    ? `<div class="gm-colheads"><div>${escapeHtml(speakerLabel)}</div><div class="gm-h-aside">${escapeHtml(listenerLabel)}</div></div>`
+    ? `<div class="gm-colheads"><div>${escapeHtml(speakerLabel)}</div><div class="gm-h-aside">${margin}</div></div>`
     : '';
 
   const head = masthead(meta, docTitle, (env.masthead || []).join('\n  '), env.byline || []);

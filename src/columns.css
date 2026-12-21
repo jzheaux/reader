@@ -393,6 +393,15 @@ body {
 }
 
 .gm-colheads .gm-h-aside { color: var(--gm-accent); }
+/* Under a review page's "Comments", how to write one: read, not shouted. */
+.gm-colheads .gm-h-hint {
+  display: block;
+  margin-top: var(--gm-space-2);
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--gm-ink-soft);
+}
 
 /* ---------- the aligned grid -------------------------------------------- */
 

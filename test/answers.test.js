@@ -313,3 +313,25 @@ test('a page sent for filling in only has no composer, and takes no aside', asyn
   assert.equal(take([answer(src, '@ Your name:', '@ Your name: Maria', 'f2', 'field')]).answers, 1);
   assert.match(fs.readFileSync(file, 'utf8'), /^@ Your name: Maria$/m);
 });
+
+test('a page sent for review heads its columns Document and Comments, with how to write one, or as speaker: and listener: say', async () => {
+  const heads = (doc) => [...doc.querySelectorAll('.gm-colheads > div')].map((d) => d.textContent);
+  const commenting = folder('mode: commenting\n');
+  const { html } = await commenting.reviews.exportCopy('walk.maria.md', { writer: 'Josh' });
+  assert.match(html, /<div class="gm-colheads"><div>Document<\/div><div class="gm-h-aside">Comments<span class="gm-h-hint">Write beside any line<\/span><\/div><\/div>/, 'as it\'s sent');
+  const p = await open(html);
+  assert.deepEqual(heads(p.document), ['Document', 'CommentsWrite beside any line'], 'and as the page draws it again');
+  await p.window.happyDOM.abort();
+
+  const filling = folder('mode: filling\nspeaker: Instructions\n');
+  const q = await open((await filling.reviews.exportCopy('walk.maria.md', { writer: 'Josh' })).html);
+  assert.deepEqual(heads(q.document), ['Instructions', ''], 'nothing to head a margin they can\'t write in');
+  await q.window.happyDOM.abort();
+
+  const named = folder('mode: commenting, filling\nlistener: Your thoughts\n');
+  assert.match((await named.reviews.exportCopy('walk.maria.md', { writer: 'Josh' })).html, /<div>Document<\/div><div class="gm-h-aside">Your thoughts<span class="gm-h-hint">/);
+
+  const { render } = await import('../src/render.js');
+  assert.doesNotMatch(render(FORM).body, /gm-colheads/, 'a page of one\'s own has none, as before');
+  assert.match(render('---\nspeaker: Me\n---\nHi.\n~ So?\n').body, /<div>Me<\/div><div class="gm-h-aside">Listener<\/div>/, 'nor any hint');
+});
