@@ -61,3 +61,11 @@ test('a word too long for its column breaks, and the short ones beside it keep t
   assert.ok(a >= (4 + 4) / 80 * 100 - 0.1, `${a}%`);
   assert.ok(b > c && b < 85, `${b}%`);
 });
+
+test('with more words than a phone\'s column holds, the pieces are no narrower than they need, alike, so none breaks', () => {
+  const doc = page('| PR | Area | Author | Opened | State | Summary |\n|---|---|---|---|---|---|\n| #101 | docs | Golden007-prog | 2026-12-01 | open | Says how it draws the composer, and where |\n~ a\n| #7 | config | jzheaux | 2026-11-30 | merged | Short |\n');
+  const [first, ...rest] = [...doc.querySelectorAll('table')].map((t) => t.style.minWidth);
+  assert.match(first, /^\d+(\.\d)?em$/);
+  assert.ok(rest.length && rest.every((w) => w === first));
+  assert.equal(page(`${HEAD}${ROWS[0]}~ here\n${ROWS[1]}`).querySelector('table').style.minWidth, '', 'three short columns fit as they are');
+});

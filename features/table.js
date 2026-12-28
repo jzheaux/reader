@@ -11,6 +11,8 @@
 const NARROW = 52;
 const WIDE = 80;
 const PADDING = 4;
+// How wide a character of a table is, near enough, in its own ems.
+const CHAR = 0.47;
 // What's drawn that isn't text, an image or a feature's own, as wide as a short word or two.
 const DRAWN = 8;
 
@@ -36,14 +38,18 @@ function cap(words, room) {
 }
 
 /**
- * Each column's share of the table's width, in percent, for the table that
- * `tokens[open]` opens: as CSS lays a table out, no column narrower than its
+ * How the table that `tokens[open]` opens is laid out: `widths`, each
+ * column's share of its width, in percent, and `least`, the least width it
+ * can be, in its own ems, for no word to break, or null when a phone's
+ * column is enough; narrower, it runs past the edge, as a whole table does.
+ *
+ * The shares are as CSS lays a table out, no column narrower than its
  * longest word, and what's left shared by how much more each has to say.
  * One share serves every width of page, so it's worked out for a phone's
  * column, where a narrow column would be crushed first, or as much more as
  * the table's words need; past the widest, the longest words break.
  */
-export function shares(tokens, open) {
+export function layout(tokens, open) {
   const cols = [];
   let col = 0;
   for (let i = open + 1; tokens[i] && tokens[i].type !== 'table_close'; i++) {
@@ -51,8 +57,10 @@ export function shares(tokens, open) {
     if (t.type === 'tr_open') col = 0;
     if (t.type !== 'th_open' && t.type !== 'td_open') continue;
     const text = tokens[i + 1]?.type === 'inline' ? textOf(tokens[i + 1]) : '';
-    const c = cols[col] ??= { word: 0, all: 0 };
+    const c = cols[col] ??= { word: 0, part: 0, all: 0 };
     c.word = Math.max(c.word, ...text.split(/\s+/).map((w) => w.length));
+    // A line may break after a hyphen or a slash, as in a date or a path.
+    c.part = Math.max(c.part, ...text.split(/\s+|(?<=[-/])/).map((w) => w.length));
     c.all = Math.max(c.all, text.trim().length);
     col += 1;
   }
@@ -66,7 +74,11 @@ export function shares(tokens, open) {
   const width = sum(most) <= line ? most
     : (c) => least(c) + ((most(c) - least(c)) * Math.max(0, line - sum(least))) / more;
   const total = sum(width);
-  return cols.map((c) => Math.round((width(c) / total) * 10000) / 100);
+  const chars = Math.min(WIDE, Math.max(...cols.map((c) => ((c.part + PADDING) * total) / width(c))));
+  return {
+    widths: cols.map((c) => Math.round((width(c) / total) * 10000) / 100),
+    least: chars > NARROW ? Math.round(chars * CHAR * 10) / 10 : null,
+  };
 }
 
 /** The tokens of a `<colgroup>`, each column its share. */

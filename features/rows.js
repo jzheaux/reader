@@ -21,7 +21,7 @@
  */
 
 import MarkdownIt from 'markdown-it';
-import { colgroup, shares } from './table.js';
+import { colgroup, layout } from './table.js';
 
 const { Token } = MarkdownIt;
 
@@ -254,9 +254,10 @@ export function splitPairs(tokens, notes) {
 function sameColumns(tokens, pairs, cutTables) {
   const columns = new Map(); // each piece's opening token: its table's columns
   for (const [table, pieces] of cutTables) {
-    const widths = shares(tokens, tokens.indexOf(table));
+    const { widths, least } = layout(tokens, tokens.indexOf(table));
     for (const piece of pieces) {
       piece.attrJoin('class', CUT_CLASS);
+      if (least) piece.attrSet('style', `min-width: ${least}em`);
       columns.set(piece, widths);
     }
   }
