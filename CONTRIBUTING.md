@@ -65,6 +65,7 @@ it will start reader again, which is what lets the page watch for it.
 | `src/server.js` | HTTP API and static files, and the preview frames' own origin (`frames.localhost`, or a second port), which serves only what a frame loads |
 | `src/tailscale.js` | `reader --tailscale`: both ports served on this machine's tailnet with `tailscale serve`, its names allowed, and taken away again when reader stops |
 | `src/content.js` | the content directory: listing, safe paths, saves, backups, the trash, branching, renaming and promoting versions |
+| `src/threads.js` | how many threads are open in each file, for the file list, counted by the feature that has them (its `threads`), and again only when a file changes (gh-255) |
 | `src/dates.js` | what date a file is, by its `date:` or its own name, and what day it is by a clock: for Today in the file list, and whatever else goes by date; and which folders today's file could be started in, and which of them are waiting for it, setting a file's `date:`, and the date in its name |
 | `api/`, `features/asides/api.js` | the public API, the entry points `package.json` `exports`: `reader/render`, `reader/export`, `reader/build` and `reader/review`, and `reader/asides`, the asides feature's own (see [below](#the-public-api)) |
 | `src/render.js` | markdown → `{css, body}` for the preview: one markdown-it, with every feature, laid out in columns; `makeRenderer(features)` for a test that leaves one out |
