@@ -4,6 +4,7 @@ import { render } from '../../src/render.js';
 import { slides } from '../../src/slides.js';
 import { preview, settle } from '../../test/dom.js';
 import { note } from './index.js';
+import { names } from '../../test/dom.js';
 
 const para = (src, env) => render(src, env).body.match(/<p>([\s\S]*?)<\/p>/)[1];
 
@@ -39,7 +40,7 @@ test('what isn\'t a note stays as typed, as does one in code or escaped', () => 
 });
 
 test('a task\'s box is named with the note in it', () => {
-  assert.match(render('- [ ] Sing pitch:[C4] then pitch:G3[lower]\n').body, /aria-label="Sing C4 then lower"/);
+  assert.deepEqual(names(render('- [ ] Sing pitch:[C4] then pitch:G3[lower]\n').body, 'input'), ['Sing Play C4 then Play lower (G3)']);
 });
 
 test('it\'s a button on a slide and in a record, where nothing can be worked, but only named on an exported page', () => {

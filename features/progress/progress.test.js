@@ -4,16 +4,16 @@ import { readFileSync } from 'node:fs';
 import MarkdownIt from 'markdown-it';
 import { render } from '../../src/render.js';
 import { slides } from '../../src/slides.js';
-import { preview, settle } from '../../test/dom.js';
-import { progress } from './index.js';
+import { names, preview, settle } from '../../test/dom.js';
+import feature, { progress } from './index.js';
 
-const bars = (body) => [...body.matchAll(/<span class="progress"([^>]*)><progress value="([^"]*)" max="([^"]*)" aria-label="([^"]*)"><\/progress> <span class="progress-count">([^<]*)<\/span><\/span>/g)]
-  .map(([, attrs, value, max, name, count]) => ({ attrs, value, max, name, count }));
+const bars = (body) => [...body.matchAll(/<span class="progress"([^>]*)><progress value="([^"]*)" max="([^"]*)" aria-label(?:ledby)?="[^"]*"><\/progress> <span class="progress-count">([^<]*)<\/span><\/span>/g)]
+  .map(([, attrs, value, max, count], k) => ({ attrs, value, max, name: names(body, 'progress')[k], count }));
 
 test('a bar written as a count is drawn as written, named by the words after it', () => {
   const { body } = render('progress:[326/1007] pages\n');
   assert.deepEqual(bars(body), [{ attrs: '', value: '326', max: '1007', name: 'pages', count: '326 of 1007' }]);
-  assert.match(body, /<\/span><\/span> pages<\/p>/, 'the words stay where they\'re written');
+  assert.match(body, /<\/span><\/span><span id="words:1"> pages<\/span><\/p>/, 'the words stay where they\'re written');
   assert.equal(bars(render('progress:[ 1.5 / 3 ]\n').body)[0].name, 'Progress', 'one with no words is named for what it is');
   assert.match(render('progress:[lots] and progress:[1/]\n').body, /<p>progress:\[lots\] and progress:\[1\/\]<\/p>/, 'what isn\'t a count stays as typed');
 });
@@ -40,7 +40,7 @@ test('a bar with nothing to count is empty', () => {
 });
 
 test('it counts whatever a feature tags as done or not, without knowing which feature drew it', () => {
-  const md = new MarkdownIt().use(progress);
+  const md = new MarkdownIt().use(progress).use(feature.late);
   md.core.ruler.before('progress_count', 'chores', (state) => {
     state.tokens.forEach((t) => {
       if (t.type === 'inline' && /^chore/.test(t.content)) t.children.push(Object.assign(new state.Token('text', '', 0), { content: '', meta: { done: /done/.test(t.content), line: t.map[0] } }));

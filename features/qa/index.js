@@ -69,7 +69,8 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeExtract, keepWritten, addClass, escapeAttr, fenced, unplaced, textToken } from '../source.js';
+import { beforeExtract, keepWritten, addClass, escapeAttr, fenced, textToken } from '../source.js';
+import { named } from '../words.js';
 import { workable, shut, inlineBlanks, codeSpans } from '../blank.js';
 import { MARK, choicesIn, pickedAt, answeredBy } from '../choices.js';
 
@@ -122,8 +123,8 @@ export function qa(md) {
   // An answer's choices: a group of buttons named by what it answers, a
   // question (see source.js's tags), each knowing its line with only it picked.
   md.renderer.rules.qa_choices_open = (tokens, i) => {
-    const { line, text, off, answered, name } = tokens[i].meta;
-    return `<span class="qa-choices" role="radiogroup" aria-label="${escapeAttr(name || 'Answer')}" data-line="${line}"`
+    const { line, text, off, answered, words } = tokens[i].meta;
+    return `<span class="qa-choices" role="radiogroup" ${words ? `aria-labelledby="${words}"` : 'aria-label="Answer"'} data-line="${line}"`
       + ` data-text="${escapeAttr(text)}" data-off="${escapeAttr(off)}" data-answered="${answered}">`;
   };
   md.renderer.rules.qa_choices_close = () => '</span>';
@@ -131,9 +132,9 @@ export function qa(md) {
   // in: then only its button does, in a label of its own as big as a
   // finger, named by its words (fields/index.js draws one alike).
   md.renderer.rules.qa_choice_open = (tokens, i, options, env) => {
-    const { line, on, checked, blank, name } = tokens[i].meta;
+    const { line, on, checked, blank, words } = tokens[i].meta;
     const box = `<input type="radio" class="qa-box" name="qa-${line}" data-on="${escapeAttr(on)}"`
-      + `${blank ? ` aria-label="${escapeAttr(name)}"` : ''}${checked ? ' checked' : ''}${shut(env)}>`;
+      + `${blank && words ? ` aria-labelledby="${words}"` : ''}${checked ? ' checked' : ''}${shut(env)}>`;
     return blank ? `<span class="qa-choice qa-choice-blank"><label class="qa-choice-box">${box}</label>` : `<label class="qa-choice">${box} `;
   };
   md.renderer.rules.qa_choice_close = (tokens, i) => (tokens[i].meta.blank ? '</span>' : '</label>');
@@ -379,7 +380,7 @@ function items(state) {
         first.content = first.content.replace(/^\+1 ?/, '');
       }
       const label = new state.Token('qa_label', '', 0);
-      label.meta = { who, name, votes, toggle };
+      label.meta = { who, name, votes, toggle, item: said.get(t.map[0]) };
       // Braces straight after the label would style it alone (styles' braces
       // after something drawn): they're the words', as typed, as at the start
       // of any paragraph; a card's own are on its line, before its words.
@@ -406,27 +407,17 @@ function asTyped(inline, said) {
 }
 
 /**
- * Makes the choices on each answer's line that has them (`choices`), and
- * keeps the words of each question and card, to name the choices answering
- * it by.
+ * Makes the choices on each answer's line that has them (`choices`).
  */
 function choose(state, said) {
   const tokens = state.tokens;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    const item = exchangeAt(tokens, i) && said.get(t.map[0]);
-    if (item?.who && item.who !== 'A' && item.who !== '+1') {
-      const at = wordsAt(tokens, i);
-      item.words = at < 0 ? '' : words(tokens[at].children ?? []);
-    } else if (t.type === 'inline' && t.map && t.children) {
+    if (t.type === 'inline' && t.map && t.children) {
       chooseIn(state, t, said);
     }
   }
 }
-
-/** What `children` say, in words: their text, a blank's what goes there. */
-const words = (children) => unplaced(children.map((c) => (/break$/.test(c.type) ? ' ' : c.nesting === 0 && !c.type.startsWith('html') ? c.content : '')).join(''))
-  .replace(/\s+/g, ' ').trim();
 
 /**
  * Each line of `inline` that's an answer's with choices, made into them:
@@ -477,7 +468,7 @@ function choiceRow(state, row, choices) {
   }
   if (parts.filter((p) => p.mark).length !== choices.on.length) return row;
   const open = new state.Token('qa_choices_open', 'span', 1);
-  open.meta = { ...choices, answered: choices.answered, name: choices.head?.words };
+  open.meta = { ...choices, answered: choices.answered };
   const out = [open];
   let choice = null;
   const finish = () => {
@@ -485,7 +476,6 @@ function choiceRow(state, row, choices) {
     const last = out.at(-1);
     if (last.type === 'text') last.content = last.content.trimEnd();
     choice.meta.blank = choice.meta.tokens.some((t) => t.type === 'field_inline');
-    choice.meta.name = words(choice.meta.tokens);
     out.push(Object.assign(new state.Token('qa_choice_close', '', -1), { meta: choice.meta }));
   };
   for (const p of parts) {
@@ -544,9 +534,47 @@ function carryOn(state, i, said) {
   return i + run.length - 1;
 }
 
+/**
+ * Names each answer's choices by the words of the question or card they
+ * answer, and a choice whose words have a blank in them by those words, as
+ * they're drawn (features/words.js).
+ */
+function choiceNames(md) {
+  md.core.ruler.push('qa_names', (state) => {
+    if (!state.env[SAID] || state.env.nested) return;
+    const groups = new Map(); // the choices answering each exchange, by its item
+    const asked = new Map(); // the inline each exchange's words are in, by its item
+    for (const inline of state.tokens) {
+      const kids = inline.children ?? [];
+      for (const t of kids) {
+        if (t.type === 'qa_choices_open' && t.meta.head) groups.set(t.meta.head, [...(groups.get(t.meta.head) ?? []), t]);
+        if (t.type === 'qa_label') asked.set(t.meta.item, inline);
+      }
+      for (let k = kids.length - 1; k >= 0; k--) {
+        if (kids[k].type !== 'qa_choice_open' || !kids[k].meta.blank) continue;
+        const end = kids.findIndex((t, at) => at > k && t.type === 'qa_choice_close');
+        const words = named(state, kids.slice(k + 1, end));
+        if (!words) continue;
+        kids[k].meta.words = words.id;
+        kids.splice(k + 1, end - k - 1, ...words.tokens);
+      }
+    }
+    for (const [item, opens] of groups) {
+      const inline = asked.get(item);
+      const at = inline?.children.findIndex((t) => t.type === 'qa_label') ?? -1;
+      const words = at >= 0 && named(state, inline.children.slice(at + 1));
+      if (!words) continue;
+      for (const open of opens) open.meta.words = words.id;
+      inline.children = [...inline.children.slice(0, at + 1), ...words.tokens];
+    }
+  });
+}
+
 export default {
   name: 'qa',
   plugin: qa,
+  // Names an answer's choices once the rest have drawn the words.
+  late: choiceNames,
   css: fs.readFileSync(new URL('./qa.css', import.meta.url), 'utf8'),
   clears: cleared,
   // Drawn into the preview frame, to make a card's label clickable.

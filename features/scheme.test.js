@@ -71,5 +71,5 @@ test('a definition is still read as one, and ![ isn\'t a term', () => {
   const body = speaker('!yt: a site for videos\n\nSee !yt, or ![Body scan](yt:v/FcWl8WgKP8E).\n');
   assert.match(body, /<dt class="def-term">yt<\/dt>/);
   assert.match(body, /<span class="def-use"[^>]*>yt<span class="def-pop"/);
-  assert.match(body, /<span class="video" data-video="FcWl8WgKP8E"/);
+  assert.match(body, /<span class="video"[^>]* data-video="FcWl8WgKP8E"/);
 });

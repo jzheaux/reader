@@ -23,12 +23,12 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { schemeRule } from '../scheme.js';
-import { sections, unplaced } from '../source.js';
+import { sections } from '../source.js';
+import { named } from '../words.js';
 import { progressBar } from '../../static/progress.js';
 
 const NUMBER = '(\\d+(?:\\.\\d+)?)';
 const WRITTEN = new RegExp(`^\\s*${NUMBER}\\s*/\\s*${NUMBER}\\s*$`);
-const WORDS = new Set(['text', 'code_inline']);
 
 export function progress(md) {
   schemeRule(md, {
@@ -43,8 +43,7 @@ export function progress(md) {
     },
   });
 
-  // Each bar is named by the words after it on its line, and one that
-  // counts finds the boxes of its section, by the tags on them.
+  // Each bar that counts finds the boxes of its section, by the tags on them.
   md.core.ruler.push('progress_count', (state) => {
     if (state.inlineMode) return;
     const { of } = sections(state);
@@ -58,10 +57,8 @@ export function progress(md) {
       }
     });
     state.tokens.forEach((block, i) => {
-      (block.children ?? []).forEach((t, j, children) => {
-        if (t.type !== 'progress') return;
-        t.meta.name = nameAfter(children, j);
-        if (!t.meta.counted) return;
+      (block.children ?? []).forEach((t) => {
+        if (t.type !== 'progress' || !t.meta.counted) return;
         const section = of[i];
         const counted = boxes.filter((b) => b.heading !== section && within(b.section, section));
         t.meta.done = counted.filter((b) => b.done).length;
@@ -74,11 +71,11 @@ export function progress(md) {
   });
 
   md.renderer.rules.progress = (tokens, i) => {
-    const { done, of, name, counted, lines, questions } = tokens[i].meta;
+    const { done, of, words, counted, lines, questions } = tokens[i].meta;
     // What it counted, to count again on the page; a bar that's written
     // stays as it's written.
     const attrs = counted ? ` data-lines="${lines.join(' ')}"${questions.length ? ` data-questions="${questions.join(' ')}"` : ''}` : '';
-    return progressBar(done, of, { name: name || 'Progress', attrs });
+    return progressBar(done, of, { words, attrs });
   };
 }
 
@@ -88,19 +85,33 @@ function within(s, around) {
   return false;
 }
 
-/** The words after token `j`, to the end of its line. */
-function nameAfter(children, j) {
-  const words = [];
-  for (const t of children.slice(j + 1)) {
-    if (t.type === 'softbreak' || t.type === 'hardbreak') break;
-    if (WORDS.has(t.type)) words.push(t.content);
-  }
-  return unplaced(words.join('')).replace(/\s+/g, ' ').trim();
+/** Names each bar by the words after it, to the end of its line or of what it's in, as they're drawn (features/words.js). */
+function barNames(md) {
+  md.core.ruler.push('progress_names', (state) => {
+    for (const { children } of state.tokens) {
+      for (let j = (children?.length ?? 0) - 1; j >= 0; j--) {
+        if (children[j].type !== 'progress') continue;
+        // Up to the last place the words can be cut without cutting an emphasis or a link.
+        let end = j + 1;
+        for (let k = j + 1, depth = 0; k < children.length && !/break$/.test(children[k].type); k++) {
+          depth += children[k].nesting;
+          if (depth < 0) break;
+          if (!depth) end = k + 1;
+        }
+        const words = named(state, children.slice(j + 1, end));
+        if (!words) continue;
+        children[j].meta.words = words.id;
+        children.splice(j + 1, end - j - 1, ...words.tokens);
+      }
+    }
+  });
 }
 
 export default {
   name: 'progress',
   plugin: progress,
+  // Named once the rest have drawn the words after it.
+  late: barNames,
   css: fs.readFileSync(new URL('./progress.css', import.meta.url), 'utf8'),
   // Counts the boxes again as they're ticked.
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),

@@ -5,6 +5,7 @@ import { pages, isDeck } from '../src/slides.js';
 import { outline } from '../static/app/sections.js';
 import { render } from '../src/render.js';
 import { app, globals, page } from './dom.js';
+import { names } from './dom.js';
 
 // What Work counts done is read in the app, from the pages it's sent.
 globals(app());
@@ -56,8 +57,8 @@ test('its fields say what goes in them: a hint, faint in the blank, not part of 
 
 test('its to-dos count how many are reviewed, and each book how far it\'s read', () => {
   const out = drawn(EVENING);
-  const bars = (body) => [...body.matchAll(/<progress value="(\d+)" max="(\d+)" aria-label="([^"]*)"><\/progress> <span class="progress-count">([^<]*)<\/span>/g)]
-    .map(([, value, max, name, count]) => [value, max, name, count]);
+  const bars = (body) => [...body.matchAll(/<progress value="(\d+)" max="(\d+)" aria-labelledby="[^"]*"><\/progress> <span class="progress-count">([^<]*)<\/span>/g)]
+    .map(([, value, max, count], k) => [value, max, names(body, 'progress')[k], count]);
   // Its own box, on the heading, says the page is done, and isn't counted.
   assert.deepEqual(bars(out[3]), [['0', '10', 'reviewed', '0 of 10']]);
   assert.deepEqual(bars(out[8]), [['326', '1007', 'pages', '326 of 1007'], ['22', '314', 'pages', '22 of 314'], ['241', '436', 'pages', '241 of 436']]);
@@ -135,11 +136,11 @@ test('Work counts its pages done, by a heading\'s box or a choice made, and stil
 
 test('its videos are on the page, each a card to play it from, its choice named for it (#31)', () => {
   for (const out of [drawn(EVENING), drawn(CLOSING)]) {
-    const videos = (body) => [...body.matchAll(/<span class="video" data-video="([\w-]+)"[^>]*><button type="button" class="video-screen video-play" aria-label="Play ([^"]+)">/g)].map(([, id, name]) => [id, name]);
+    const videos = (body) => [...body.matchAll(/<span class="video"[^>]* data-video="([\w-]+)"[^>]*><button type="button" class="video-screen video-play" aria-label="Play ([^"]+)">/g)].map(([, id, name]) => [id, name]);
     assert.equal(videos(out[2]).length, 7);
     assert.deepEqual(videos(out[2])[0], ['-Fy2GxrurO4', 'Kirtan · Kirtan Kriya Meditation · Dr Ameeta Gajjar']);
     assert.equal(videos(out[9]).length, 4);
-    assert.match(out[2], /aria-label="Kirtan · Kirtan Kriya Meditation · Dr Ameeta Gajjar"[^>]*> <span class="video" data-video="-Fy2GxrurO4"/);
+    assert.match(out[2], /<input[^>]*> <span id="words:\d+"><span class="video"[^>]* data-video="-Fy2GxrurO4"/);
     assert.doesNotMatch(out.join('\n'), /<img src="yt:|youtube-nocookie/);
   }
 });
@@ -168,12 +169,12 @@ test('its choices are cards: the box over each, the chosen one checked, and shut
     assert.ok(items.every((item) => /^ class="(?:bg )?task"[^>]*><input type="radio" class="choice-box" name="choice-\d+"/.test(item)), `page ${n + 1}`);
   }
   // A video's play button is its own, inside the card; a feeling's closest word is a choice of its own inside it.
-  assert.match(cards(evening[2])[0], /<input type="radio" class="choice-box"[^>]*> <span class="video"[^>]*><button type="button" class="video-screen video-play"/);
+  assert.match(cards(evening[2])[0], /<input type="radio" class="choice-box"[^>]*> <span id="words:\d+"><span class="video"[^>]*><button type="button" class="video-screen video-play"/);
   assert.equal(cards(evening[11])[0].match(/<span class="field"[^>]*role="radiogroup"/g).length, 4);
   // Picked, its card is the chosen one, and as a record still is, but can't be changed.
   const filled = JOURNAL.replace('- ( ) **B** · Running', '- (x) **B** · Running');
   const record = pages(filled, { file: 'journal.md', now: CLOSING }).pages[1].body;
-  assert.match(cards(record)[0], /<input type="radio" class="choice-box"[^>]*checked disabled> <strong>B<\/strong> · Running/);
+  assert.match(cards(record)[0], /<input type="radio" class="choice-box"[^>]*checked disabled> <span id="words:\d+"><strong>B<\/strong> · Running/);
   assert.doesNotMatch(cards(drawn(EVENING)[1])[0], /disabled/);
 });
 
@@ -192,7 +193,7 @@ test('each feeling is a card tinted its own background, its choice and closest w
   for (const now of [EVENING, CLOSING]) {
     const feeling = drawn(now)[11];
     assert.match(feeling, /<div class="grid grid-items cards" style="--grid: 2"/);
-    const items = [...feeling.matchAll(/<li class="bg task" style="--bg: (\w+)"[^>]*><input type="radio" class="choice-box"[^>]*> (?:<span data-line="\d+">)?<strong>([^<]+)<\/strong>(?:<\/span>)?\n<span class="field"/g)]
+    const items = [...feeling.matchAll(/<li class="bg task" style="--bg: (\w+)"[^>]*><input type="radio" class="choice-box"[^>]*> <span id="words:\d+">(?:<span data-line="\d+">)?<strong>([^<]+)<\/strong>(?:<\/span>)?<\/span>\n<span class="field"/g)]
       .map(([, bg, name]) => [name, bg]);
     assert.deepEqual(items, [
       ['High energy · Unpleasant', 'mistyrose'],
@@ -202,7 +203,8 @@ test('each feeling is a card tinted its own background, its choice and closest w
     ]);
     assert.doesNotMatch(feeling.replace(/<[^>]*>/g, ''), /\{|bg-/, 'no braces are left as typed');
     // Its braces, where it's declared, are written back with its box, and aren't in its name.
-    assert.match(feeling, /aria-label="High energy · Unpleasant" data-on="- \(x\) \{bg-mistyrose\} \*\*High energy · Unpleasant\*\*"|data-on="- \(x\) \{bg-mistyrose\} \*\*High energy · Unpleasant\*\*"[^>]*aria-label="High energy · Unpleasant"/);
+    assert.match(feeling, /data-on="- \(x\) \{bg-mistyrose\} \*\*High energy · Unpleasant\*\*"/);
+    assert.equal(names(feeling, '.task > .choice-box')[0], 'High energy · Unpleasant');
   }
 });
 

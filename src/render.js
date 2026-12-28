@@ -193,6 +193,12 @@ function lineSpans(inline, lineOf, Token) {
   children.forEach((c, i) => {
     // A code span over lines is with the line it began on: what's after it, on the line it ends on.
     const k = lines[i];
+    if (c.meta?.around) {
+      // Round the words, so the lines in it are marked inside it.
+      if (!depth) close();
+      out.push(c);
+      return;
+    }
     if (isBreak(c)) {
       if (!depth) close();
     } else if (!depth && open !== k && !c.nesting && !MARKDOWN_LEAVES.has(c.type)) {

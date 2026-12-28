@@ -21,7 +21,7 @@ test('a cover beside its title and how far it is read: the image is just the ima
   const html = speaker(BOOK);
   assert.match(html, /^<div class="row">\n<div class="row-lead"><img src="cover.jpg" alt="" style="width: 56px"><\/div>\n<div class="row-rest">\n/);
   assert.match(html, /<p><strong><a href="https:\/\/example.com\/book">The Way of Kings<\/a><\/strong> · Brandon Sanderson<\/p>/);
-  assert.match(html, /<p><span class="progress"><progress value="326" max="1007" aria-label="pages"><\/progress>/);
+  assert.match(html, /<p><span class="progress"><progress value="326" max="1007" aria-labelledby="words:1"><\/progress>/);
   assert.doesNotMatch(html, /<figure|\*\*/);
 });
 

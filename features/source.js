@@ -354,6 +354,12 @@ export const SHARED_ENV = [
  *   page could change it (a step's box, whose badge says whether it's done).
  * - `byline`: the block says who said the one before it, and goes with it
  *   (a quote's attribution); a note beside them is level with the words.
+ * - `apart`: the token is a control of its own, with a name of its own (a
+ *   field on a line of an item), so it isn't among the words that name what
+ *   it's under (features/words.js).
+ * - `around`: the token goes round a line's words, to name something by
+ *   them (features/words.js), and isn't one of them: each line of the words
+ *   in it is still marked as a line of its own (`lineSpans`, src/render.js).
  * - `noteAttrs`: the attributes a note in the margin beside the block
  *   carries (` data-in-tab="2"`, for a block in a tab, to show with it).
  */

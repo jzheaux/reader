@@ -29,7 +29,8 @@ export function videoCard(found, alt, env) {
       + `<span class="video-site vh">${words ? ' on YouTube' : 'A video on YouTube'}</span></a>`;
   }
   const title = words || 'video';
-  return `<span class="video" data-video="${id}" data-title="${escapeAttr(title)}">`
+  // One thing by its title, for what's named by it, a choice's box, to say once.
+  return `<span class="video" role="group" aria-label="${escapeAttr(title)}" data-video="${id}" data-title="${escapeAttr(title)}">`
     + `<button type="button" class="video-screen video-play" aria-label="${escapeAttr(`Play ${title}`)}">${thumb}</button>`
     + `${caption}</span>`;
 }
