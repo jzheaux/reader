@@ -78,13 +78,13 @@ export function slides(src, { file, read, now } = {}) {
 /**
  * A deck as a workbook's pages: each slide drawn as a document is, not as a
  * stage, with nothing of the slide's notes, and `anchors`, the line each
- * heading's id is on, through all of them. `line` is where the page starts
+ * heading's id is on, and `notes`, how many are in the margin, through all of them. `line` is where the page starts
  * in the file, and, unless `lines` is false, its blocks carry theirs
  * (`data-line`). `drawn`, `exported` and `now` are as render() takes them.
  */
 export function pages(src, { file, read, lines = true, drawn, for: purpose, now } = {}) {
-  const { css, title, meta, parts, anchors } = draw(src, (lifted) => lifted.body.trim(), () => 'part', { file, read, lines, drawn, for: purpose, now });
-  return { css, title, meta, anchors, pages: parts.map(({ body, line }) => ({ body, line })) };
+  const { css, title, meta, parts, anchors, notes } = draw(src, (lifted) => lifted.body.trim(), () => 'part', { file, read, lines, drawn, for: purpose, now });
+  return { css, title, meta, anchors, notes, pages: parts.map(({ body, line }) => ({ body, line })) };
 }
 
 /**
@@ -101,6 +101,7 @@ function draw(src, worth, layout, options) {
   const parts = [];
   // Each heading's id, through every part (src/anchors.js).
   const anchors = {};
+  let notes = 0;
   for (const { text, line } of chunks) {
     const lifted = lift(text);
     if (!worth(lifted)) continue;
@@ -108,9 +109,10 @@ function draw(src, worth, layout, options) {
     const r = render(lifted.body, { ...options, line, shared, frontMatter: meta, background: own.background ?? behind, fonts: meta, layout: layout(lifted.body) });
     css ||= r.css;
     Object.assign(anchors, r.anchors);
+    notes += r.notes;
     parts.push({ body: r.body, line, notes: own.notes });
   }
-  return { css, title: titleOf(meta, options.file), meta, parts, anchors };
+  return { css, title: titleOf(meta, options.file), meta, parts, anchors, notes };
 }
 
 /**

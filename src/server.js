@@ -29,7 +29,7 @@
  *   GET  /r/<id>               a live review page (src/review.js), drawn from its branch as it is now; 404 once it
  *                              isn't live; reached at any name reader answers to, a reviewer's (`--review-host`) too
  *   POST /api/render           { text, path? } -> { css, body, title, deck }
- *                              { text, path?, pages: true } -> for a deck, { css, title, deck, pages: [{ body, line }] }
+ *                              { text, path?, pages: true } -> for a deck, { css, title, notes, deck, pages: [{ body, line }] }
  *   POST /api/slides           { text, path? } -> { css, title, slides: [{ body, notes, notesHtml, line, at, budget, plan, transition }], end }
  *   GET  /content/<path>       raw bytes (PDFs, images a note links to)
  *   POST /api/send-back        a review sent back from its copy's page, `{ copy, token, changes }` as text/plain:
@@ -482,8 +482,8 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     if (route === '/api/render' && req.method === 'POST') {
       // A deck being worked through is drawn a page to a slide.
       if (body.pages && isDeck(body.text)) {
-        const { css, title, anchors, pages: list } = pages(body.text, { file: body.path, read });
-        if (list.length) return sendJson(res, { css, title, anchors, pages: list, deck: true, present: isSlides(body.text) });
+        const { css, title, anchors, notes, pages: list } = pages(body.text, { file: body.path, read });
+        if (list.length) return sendJson(res, { css, title, anchors, notes, pages: list, deck: true, present: isSlides(body.text) });
       }
       return sendJson(res, { ...render(body.text, { file: body.path, read, lines: true }), deck: isDeck(body.text), present: isSlides(body.text) });
     }

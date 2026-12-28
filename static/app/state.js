@@ -51,6 +51,7 @@ export const state = {
   previewReady: null,
   working: false,       // work mode: rendered full width, filled in but not edited
   anchors: null,        // { path, lines }: the line of each heading's id, by the file's last render
+  notes: null,          // { path, count }: how many asides are in the margin, by the file's last render
 };
 
 // The slides being presented, if any. See "presenting" below.

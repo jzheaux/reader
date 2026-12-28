@@ -19,7 +19,8 @@ export function updateDirty() {
 export function updateCounts() {
   const text = el.editor.value;
   const words = (text.match(/\S+/g) || []).length;
-  const asides = (text.match(/^\s*~(\s|$)/gm) || []).length;
+  // The asides the page was last drawn with, each thread once: what one is, is the render's to say (gh-319).
+  const asides = state.notes?.path === state.current?.path ? state.notes?.count ?? 0 : 0;
   el.counts.textContent = state.current?.type === 'md'
     ? `${words} word${words === 1 ? '' : 's'}${asides ? ` · ${asides} aside${asides === 1 ? '' : 's'}` : ''}`
     : '';
