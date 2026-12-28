@@ -251,7 +251,7 @@ th {
   font-weight: 600;
   background: var(--gm-th);
 }
-tbody tr:nth-child(even) td { background: var(--gm-stripe); }
+tbody:not(.gm-odd) > tr:nth-child(even) td, tbody.gm-odd > tr:nth-child(odd) td { background: var(--gm-stripe); }
 
 
 `;
