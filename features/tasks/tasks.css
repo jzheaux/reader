@@ -12,7 +12,7 @@ li.task > .choice-box, li.task > p > .choice-box {
   --choice-extra: 5.5px;
   --choice-ground: var(--gm-paper);
   --choice-ring: var(--gm-ink-soft);
-  --choice-accent: var(--gm-own, Highlight);
+  --choice-accent: var(--gm-accent);
   appearance: none;
   box-sizing: border-box;
   width: 24px;
@@ -22,7 +22,14 @@ li.task > .choice-box, li.task > p > .choice-box {
   border: 0;
   background: radial-gradient(circle,
     var(--choice-dot, var(--choice-ground)) 2.5px, var(--choice-ground) 3px 5px,
-    var(--choice-ring) 5.5px 6px, transparent 6.5px);
+    var(--choice-ring) 5.5px 6px, transparent 6.5px 8px,
+    var(--choice-focus, transparent) 8.5px 10px, transparent 10.5px);
+}
+/* The keyboard's ring goes round the mark, not the square that takes the press. */
+:where(:not(.cards) > :is(ul, ol):not(.badges)) > li.task > .choice-box:focus-visible,
+:where(:not(.cards) > :is(ul, ol):not(.badges)) > li.task > p > .choice-box:focus-visible {
+  outline: none;
+  --choice-focus: var(--choice-accent);
 }
 li.task > .choice-box:checked, li.task > p > .choice-box:checked {
   --choice-ring: var(--choice-accent);
