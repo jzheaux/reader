@@ -160,7 +160,9 @@ test('with any one feature left out, and those built on it, every page of the do
   ];
   // The private-use characters features mark the text with as they read it (features/source.js).
   const MARK = /[\uE000-\uF8FF]/;
-  for (const page of [render, ...FEATURES.map((f) => makeRenderer(without(f.name)))]) {
+  // And each alone, those built on it left to do without it.
+  const alone = (name) => makeRenderer(FEATURES.filter((f) => f.name !== name).map((f) => ({ ...f, requires: [] })));
+  for (const page of [render, ...FEATURES.flatMap((f) => [makeRenderer(without(f.name)), alone(f.name)])]) {
     for (const [file, src] of pages) {
       const { body } = page(src, { file, lines: true });
       assert.doesNotMatch(body, MARK, `${file}, ${page === render ? 'every feature' : 'one left out'}`);

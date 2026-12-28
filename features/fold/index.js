@@ -33,6 +33,8 @@ export function fold(md) {
 
 export default {
   name: 'fold',
+  // A press on a field in a heading isn't one to fold it; a ticked heading's title is its own.
+  requires: ['fields', 'tasks'],
   plugin: fold,
   css: fs.readFileSync(new URL('./fold.css', import.meta.url), 'utf8'),
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),

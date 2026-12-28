@@ -117,3 +117,10 @@ test('a choice picked whose words are a blank counts once the blank is written i
   assert.equal(bars(md(': later', ': tired', ': soon'))[0].count, '3 of 3');
   assert.match(md('', '', ''), /<ul data-answered="false"/);
 });
+
+test('in a row, a bar beside the words may shrink, so the words stay inside the row at phone width in Firefox too', () => {
+  const css = readFileSync(new URL('./progress.css', import.meta.url), 'utf8');
+  // Firefox kept the bar as wide as its own, and "326 of 1007 pages" ran past the card (gh-250).
+  assert.match(css, /^\.row-rest > p > \.progress:first-child \{ flex: 1; min-width: 0; \}$/m);
+  assert.match(css, /^\.row-rest > p > \.progress:first-child progress \{[^}]*min-width: 3em;/m, 'the bar itself keeps a little width');
+});

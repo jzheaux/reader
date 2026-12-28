@@ -364,7 +364,11 @@ export const SHARED_ENV = [
  *   carries (` data-in-tab="2"`, for a block in a tab, to show with it).
  */
 
-/** `s` with any placeholders taken out, for the words alone. */
+/**
+ * `s` with any placeholders taken out, for the words alone. For a heading's
+ * `content`, the text as it was before the features made their tokens of
+ * it: whatever order they come in, the placeholders stay in it.
+ */
 export const unplaced = (s) => s.replace(/[\uE000-\uF8FF]\d*[\uE000-\uF8FF]?/g, '');
 
 /** The placeholder for item `k`, between `open` and `close`. */
@@ -512,7 +516,9 @@ export function sections(state) {
  * The multipliers of a parse's sections (features/count), `of` being
  * `sections(state).of`: `bySection` holds each section's first, in document
  * order, and `nearest(section)` is the nearest section around `section`,
- * itself first, that has one (null for none).
+ * itself first, that has one (null for none). In the preview frame, the
+ * element with its id, `data-multiplier`, says the multiple picked, `½×`, in
+ * its `data-now`, or has none at 1×.
  */
 export function multipliers(state, of) {
   const bySection = new Map();

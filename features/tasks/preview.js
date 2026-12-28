@@ -235,7 +235,7 @@
     if (e.target.closest?.('a, button, input, textarea, select, label, summary, [contenteditable], [tabindex], .field')) return;
     if (String(getSelection?.() ?? '')) return;
     const item = e.target.closest?.('li');
-    if (!item?.matches('.task') || e.target.closest('.gm-aside-cell')) return;
+    if (!item?.matches('.task') || e.target.closest('.gm-asides')) return;
     const box = item.querySelector(':scope > input.task-box, :scope > input.choice-box, :scope > p > input.task-box, :scope > p > input.choice-box');
     if (box && !box.disabled) box.click();
   });
@@ -305,8 +305,7 @@
       const at = Number(log.dataset.at);
       // Today as reader goes by it, the day starting at `--day-starts` (gh-269).
       const today = Preview.today();
-      const multiplier = log.dataset.multiplier && document.querySelector(`.multiplier[data-multiplier="${log.dataset.multiplier}"]`);
-      const by = multiplier?.querySelector('.multiply[aria-pressed="true"]:not([data-by="1"])')?.textContent;
+      const by = log.dataset.multiplier && document.querySelector(`[data-multiplier="${log.dataset.multiplier}"][data-now]`)?.dataset.now;
       const heading = `${'#'.repeat(Number(log.dataset.level))} date:${today}[]${by ? ` · ${by}` : ''}`;
       Preview.edit([{ from: at, to: at, before: [], after: ['', heading] }], { undo: true });
       return;

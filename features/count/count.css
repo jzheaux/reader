@@ -14,6 +14,7 @@
   color: var(--gm-ink-soft);
   cursor: pointer;
 }
+.multiply:hover { color: var(--gm-ink); }
 .multiply + .multiply { border-left: 1px solid var(--gm-rule); }
 .multiply[aria-pressed="true"] { background: var(--gm-accent); color: var(--gm-paper); }
 .count.scaled { color: var(--gm-accent); font-weight: 600; }

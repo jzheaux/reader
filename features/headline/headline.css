@@ -92,3 +92,5 @@
 }
 .headline-slashdot .headline-deck { font-family: var(--gm-sans); padding: 0 1em; }
 .headline-slashdot .headline-dateline { text-transform: none; letter-spacing: 0; font-size: 0.75em; padding: 0 1.35em; }
+/* alone in its column (features/columns) it fills it, so a row of them lines up */
+.column > .headline:only-child { flex: 1; width: auto; max-width: none; }

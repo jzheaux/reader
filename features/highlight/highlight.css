@@ -113,19 +113,13 @@ pre.output::before {
   text-transform: uppercase;
   color: var(--gm-ink-soft);
 }
-.code-group > pre:has(+ pre.output, + .output-long),
-.code-group > .tabs:has(+ pre.output, + .output-long) .tab-pane > pre:last-child {
+.code-group > pre:has(+ pre.output, + .output-long) {
   margin-bottom: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
-/* under versions of the code (::: tabs), every version's */
-.code-group > .tabs:has(+ pre.output, + .output-long) { margin-bottom: 0; }
-.code-group > .tabs:has(+ .callout-notes) { margin-bottom: var(--gm-space-3); }
 .code-group > pre + pre.output,
-.code-group > pre + .output-long > pre,
-.code-group > .tabs + pre.output,
-.code-group > .tabs + .output-long > pre {
+.code-group > pre + .output-long > pre {
   margin-top: 0;
   border-top: 1px dashed var(--gm-output-split);
   border-top-left-radius: 0;

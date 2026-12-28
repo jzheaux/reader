@@ -53,6 +53,8 @@ export function badges(md) {
 
 export default {
   name: 'badges',
+  // A choice's box sits over its badge.
+  requires: ['tasks'],
   plugin: badges,
   css: fs.readFileSync(new URL('./badges.css', import.meta.url), 'utf8'),
 };
