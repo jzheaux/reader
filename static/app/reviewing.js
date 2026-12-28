@@ -34,11 +34,12 @@ const LIMITS = { file: 20 * 1024 * 1024, files: 200 };
 const n = (k, one) => `${k} ${one}${k === 1 ? '' : 's'}`;
 
 /** What an import took, said: `2 asides from Ana, 1 from Ben, and 6 answers`. */
-function took({ asides = 0, answers = 0, by = [] }) {
+function took({ asides = 0, answers = 0, by = [], changed = 0 }) {
   // Each one's, their replies counted too.
   const notesOf = by.length ? by.reduce((k, r) => k + r.asides, 0) : asides;
   const notes = by.length > 1 ? by.map((r, i) => `${i ? r.asides : n(r.asides, 'aside')} from ${r.name}`) : [notesOf && n(notesOf, 'aside')];
-  const all = [...notes, answers && n(answers, 'answer')].filter(Boolean);
+  // Their own asides written again or taken out (gh-344).
+  const all = [...notes, changed && n(changed, 'change'), answers && n(answers, 'answer')].filter(Boolean);
   if (!all.length) return 'nothing new';
   return `took ${all.length > 2 ? `${all.slice(0, -1).join(', ')}, and ${all.at(-1)}` : all.join(' and ')}`;
 }

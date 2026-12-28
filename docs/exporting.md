@@ -33,6 +33,7 @@ Put what's only for the reviewer, such as how to review it, in an [`::: unmerged
 
 **Export** on the branch's row then saves `story.draft.review.html`, one file to email or AirDrop, that opens in any browser and reads as the preview does, with the margin beside it.
 The reviewer writes asides there as you do in reader, beside a line, about words they select, or as a reply, each in their name.
+They can [change or delete](asides.md#writing-one-from-the-page) their own asides too, and no one else's.
 In `mode: commenting, filling`, or `filling` alone, they fill in its [form](forms.md#sent-for-review) as you would in Work: its boxes, choices, fields, blanks and dates.
 Whose name is found without asking when it can be: the reviewer the branch is named for (`part-1.jack.md` is Jack's, by first name or whole name, lower case, accents dropped); else the one reviewer the branch declares that the text it started from doesn't; else the only reviewer besides you.
 When none of those comes down to one person, the page asks once who's reviewing.
@@ -42,9 +43,10 @@ The page keeps their asides and answers if it's closed.
 **Send back** is pressed once.
 It saves a new copy of the page, `story.draft.maria.review.html`, with their asides and answers written into it, for them to send you.
 **Import**, beside New in the file list, takes that file and puts their asides into the branch, each under the line it was under, found by its text, so you can already be working in the branch, and their answers on the lines they answered, found so too.
+An aside of theirs that the copy came with, and that they changed or deleted on it, is changed or deleted in the branch.
 Nothing else in the file is read: it isn't opened or run.
 
-An import is refused, saying why, if the file isn't a review copy sent back, or wasn't sent from this reader; if it changes anything but adding asides and filling in the form, ticks a thread's box, or has an aside signed by someone else, about a topic the branch doesn't declare, or with HTML, an image, or a link that runs a script; if its asides' or answers' lines have changed in the branch since; or if the copy was already taken back, or its branch merged.
+An import is refused, saying why, if the file isn't a review copy sent back, or wasn't sent from this reader; if it changes anything but the reviewer's own asides and the form, ticks a thread's box, or has an aside signed by someone else, about a topic the branch doesn't declare, or with HTML, an image, or a link that runs a script; if its asides' or answers' lines, or an aside it changes, have changed in the branch since, or you've replied to one it deletes; or if the copy was already taken back, or its branch merged.
 The copy runs only its own scripts and loads nothing from anywhere, so an image of the document's is in it, or isn't shown.
 A deck can't be sent for review yet.
 
@@ -116,6 +118,7 @@ It's the address as the reviewer reaches your reader, so reader has to be reacha
 The page is the review copy, served: drawn from the branch as it is each time it's opened, so your replies show when the reviewer opens it again.
 Each aside they write, and each box they tick or field they fill in, goes into the branch as soon as it's made, the same way a copy's do, and the bar counts what they've sent.
 A page shared by several reviewers is worked on together: the last to answer a line has it.
+An aside of theirs they change or delete is changed or deleted in the branch as soon, unless you've changed it since, or replied to one they delete: then the page says so, and puts it back.
 One that can't be sent is kept in their browser, says so, and goes with their next, by **Send again**, or when they open the page again.
 A branch with an `open-until:` that has passed is shown as a record, with nothing more to write.
 

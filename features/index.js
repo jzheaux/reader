@@ -55,7 +55,8 @@
  *   is for their composer (gh-320).
  * - `review`: what a review copy (#68, src/review.js) takes of the feature
  *   that writes a reviewer's notes, asides: `{ key, declare, check, apply,
- *   merge, sentLine, textRefused, Refused }` (features/asides/review.js).
+ *   merge, sentLine, textRefused, Refused, added, insert, read, count, extent }`
+ *   (features/asides/review.js).
  *   One feature has it; without it, there are no review copies.
  */
 

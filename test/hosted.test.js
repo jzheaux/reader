@@ -55,6 +55,12 @@ function server(page) {
       const change = said.startsWith('- [') ? { kind: 'box', text: said } : { kind: 'aside', topics: [], reply, text: said };
       return reviews.receive({ copy: page.id, base: copy.live.base, changes: [{ ...change, id: crypto.randomUUID(), line, lineText: at, alias }] }, token, { as, now });
     },
+    async change(as, at, said) {
+      const { html } = await reviews.livePage(page.id, { send: 'https://example.org/x', as, now: NOW });
+      const copy = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+      const change = { id: crypto.randomUUID(), line: text.split('\n').indexOf(at), alias: as, ...(said == null ? { kind: 'aside-delete' } : { kind: 'aside-edit', topics: [], text: said }) };
+      return reviews.receive({ copy: page.id, base: copy.live.base, changes: [change] }, token, { as, now: NOW });
+    },
     back: async () => (await reviews.sentBack(page.id, { base: shortHash(page.text) })).html,
   };
 }
@@ -114,4 +120,18 @@ test('progress is the sections done, or, with none to finish, the boxes and ques
   assert.deepEqual(progressOf(doc), { done: 3, of: 4 }, 'Two is done by what\'s under it');
   assert.deepEqual(progressOf('- [x] a\n~# [ ] mine\n- [ ] b\n\nOr\n\n1) ( ) Yes\n2) (x) No\n'), { done: 2, of: 3 });
   assert.deepEqual(progressOf('Nothing.\n'), { done: 0, of: 0 });
+});
+
+test('a reviewer\'s aside written again or taken out on a hosted page comes back by Import, and no one else\'s can be (gh-344)', async () => {
+  const f = folder(TWO, 'notes.md');
+  const page = f.reviews.host('notes.md', { writer: 'Josh', now: NOW });
+  const s = server(page);
+  await s.write('k', 'Hello.', 'Which hello?');
+  await s.write('r', '- [ ] Read it.', 'Read what?');
+  f.reviews.importCopy(await s.back());
+  await s.change('k', '~k [ ] Which hello?', 'Which one?');
+  await assert.rejects(s.change('r', '~k [ ] Which one?', 'Mine.'), /someone else's/);
+  await s.change('r', '~r [ ] Read what?', null);
+  assert.equal(f.reviews.importCopy(await s.back()).changed, 2);
+  assert.equal(f.read(), TWO.replace('Hello.', 'Hello.\n~k [ ] Which one?'));
 });

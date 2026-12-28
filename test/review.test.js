@@ -267,6 +267,99 @@ test('importing the saved copy puts only Maria\'s asides into the branch, under 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/** The thread, or the reply, of a page that says `text`, pressed, as a mouse does. */
+async function press(p, text) {
+  const part = [...p.$$('.gm-reply'), ...p.$$('.gm-aside-cell[data-thread]')].find((c) => c.querySelector('p, summary').textContent.includes(text));
+  assert.ok(part, text);
+  part.querySelector('p, summary').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  for (let i = 0; i < 5; i++) await settle();
+  return p.$('div.gm-composer');
+}
+const pressDelete = async (p) => {
+  p.click(p.$('.gm-compose-delete'));
+  await new Promise((r) => setTimeout(r, 20));
+};
+
+test('on a copy, a reviewer changes and deletes asides of their own, written there or sent with it, and Import carries it (gh-344)', async () => {
+  const { dir, reviews: r } = folder();
+  const file = path.join(dir, 'story.draft.md');
+  // From an earlier round: hers under two lines, one of them answered, and a reply of hers.
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8')
+    .replace('The dog ran down the lane.\n', 'The dog ran down the lane.\n~m [ ] Whose dog?\n~~# Mine.\n')
+    .replace('~ Is this too much?\n', '~ Is this too much?\n~~m No.\n')
+    .replace('The end.\n', 'The end.\n~m [ ] Already?\n~~m Hm.\n'));
+  const before = fs.readFileSync(file, 'utf8');
+  const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+  const p = await open(html);
+  const changes = () => JSON.parse(p.kept()[`reader-review:${copy}`]).changes;
+
+  assert.equal(await press(p, 'Mine.'), null, 'the writer\'s reply doesn\'t open');
+  assert.equal(await press(p, 'Is this too much?'), null, 'nor his aside');
+  const form = await press(p, 'Whose dog?');
+  assert.equal(form.querySelector('textarea').value, 'Whose dog?');
+  assert.equal(form.querySelector('.gm-compose-delete'), null, 'he replied, so it stays');
+  await p.write('Whose dog is it?', { topics: ['c'] });
+  assert.ok(p.$$('.gm-aside-cell').some((c) => /Coherence.*Whose dog is it\?[\s\S]*Mine\./.test(c.textContent)), 'drawn as it is now, its reply kept');
+  assert.match(p.$('.rv-said').textContent, /1 change\./);
+  await press(p, 'Whose dog is it?');
+  await p.write('<b>Whose</b>');
+  assert.match(p.$('.gm-compose-error').textContent, /HTML/, 'checked as an aside is');
+  p.$('div.gm-composer textarea').dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await press(p, 'No.');
+  await p.write('A little.');
+  await press(p, 'Already?');
+  await pressDelete(p);
+  assert.ok(!p.$$('.gm-aside-cell').some((c) => /Already\?|Hm\./.test(c.textContent)));
+  assert.deepEqual(changes().map((c) => c.kind), ['aside-edit', 'aside-edit', 'aside-delete']);
+
+  // Written here: still hers alone, so changed and dropped as it's kept.
+  p.beside(at('It was a fast dog') + 2);
+  await p.write('Fast?');
+  await press(p, 'Fast?');
+  await p.write('How fast?');
+  assert.deepEqual(changes().filter((c) => c.kind === 'aside').map((c) => c.text), ['How fast?']);
+  await press(p, 'How fast?');
+  await pressDelete(p);
+  assert.equal(changes().filter((c) => c.kind === 'aside').length, 0);
+
+  const again = await open(html, { storage: p.kept() });
+  assert.ok(again.$$('.gm-aside-cell').some((c) => /Whose dog is it\?/.test(c.textContent)), 'kept over a reload');
+  await again.send();
+  const saved = await again.downloads[0].text();
+  // He's resolved it since, and written elsewhere.
+  fs.writeFileSync(file, before.replace('[ ] Whose', '[x] Whose').replace('The end.', 'So.\n\nThe end.'));
+  const out = r.importCopy(saved);
+  assert.deepEqual([out.asides, out.answers, out.by, out.changed], [0, 0, [], 4], 'two written again, and a thread of two taken out');
+  assert.equal(fs.readFileSync(file, 'utf8'), before.replace('~m [ ] Whose dog?', '~mc [x] Whose dog is it?').replace('~~m No.', '~~m A little.').replace('The end.\n~m [ ] Already?\n~~m Hm.\n', 'So.\n\nThe end.\n'));
+  await p.window.happyDOM.abort();
+  await again.window.happyDOM.abort();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a change to an aside that isn\'t the reviewer\'s is refused, POSTed or imported, and the branch is as it was (gh-344)', async () => {
+  const { dir, reviews: r } = folder();
+  const file = path.join(dir, 'story.draft.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('The dog ran down the lane.\n', 'The dog ran down the lane.\n~m [ ] Whose dog?\n~~# Mine.\n'));
+  const before = fs.readFileSync(file, 'utf8');
+  const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: 'http://127.0.0.1:1/api/send-back' });
+  const { send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+  const on = (start) => before.split('\n').findIndex((l) => l.startsWith(start));
+  const no = (change, why) => assert.throws(() => r.receive({ copy, changes: [{ id: 'c1aaaa', alias: 'm', topics: [], ...change }] }, send.token), why);
+  no({ kind: 'aside-edit', line: on('~ Is this'), text: 'Not his.' }, /someone else's/);
+  no({ kind: 'aside-edit', line: on('~~# Mine'), text: 'Not his.' }, /someone else's/);
+  no({ kind: 'aside-delete', line: on('~ Is this') }, /someone else's/);
+  no({ kind: 'aside-delete', line: on('~m [ ] Whose') }, /Someone else has replied/);
+  no({ kind: 'aside-edit', line: on('~~# Mine'), alias: '#', text: 'As him.' }, /wasn't sent to/);
+  const forged = (from, to) => html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+    const s = JSON.parse(json);
+    return `${a}${JSON.stringify({ ...s, src: s.src.replace(from, to), back: { alias: 'm', reviewer: 'Maria', at: new Date().toISOString() } })}${b}`;
+  });
+  assert.throws(() => r.importCopy(forged('~ Is this too much?', '~ This is too much.')), /isn't Maria's/);
+  assert.throws(() => r.importCopy(forged('~~# Mine.\n', '')), /isn't Maria's/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('import refuses what isn\'t a review copy sent back, or one that changes more than asides', async () => {
   const { dir, reviews: r } = folder();
   const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
