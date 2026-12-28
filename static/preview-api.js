@@ -122,7 +122,8 @@
  *     It's the frame's word for what workable() in features/blank.js drew
  *     the page by, and the one every feature reads before it takes a click
  *     or a key. Each render sets it, false on a slide, which the deck keeps
- *     shut; it may be set again while the page is showing, and what's done
+ *     shut, and where the render says `fill: false`, a review copy sent for
+ *     comments only; it may be set again while the page is showing, and what's done
  *     after goes by it. While it's false, <html> is marked `unworkable`, so
  *     what can't be worked doesn't look as if it could. When it changes,
  *     `preview:workable` is sent to the window: what's open to be worked

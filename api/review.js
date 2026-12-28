@@ -27,12 +27,15 @@
  *   reviewersOf(file, text, { writer });   // [{ alias, name }], several when it's shared
  *   stateOf(text, { now });                // { state: 'open' | 'read-only' | 'closed' | null, why, openUntil, liveUntil }
  *   progressOf(text);                      // { done, of }
+ *   timeIn(text);                          // seconds its time: says it takes, or null
+ *   aboutTime(seconds);                    // 'About 45 minutes', as its byline says it
  *   merge(base, ours, theirs);             // { text, conflicts }, line by line
  */
 
 export { createContent } from '../src/content.js';
 export { createReviews, reviewersOf } from '../src/review.js';
-export { stateOf, shortHash } from '../src/branches.js';
+export { stateOf, shortHash, timeIn } from '../src/branches.js';
+export { aboutTime } from '../src/pacing.js';
 export { progressOf } from '../src/progress.js';
 export { merge3 as merge } from '../src/merge3.js';
 export { writer } from '../src/writer.js';

@@ -2,7 +2,18 @@
  * A review copy's own script (#68, src/review.js), bundled with reader's
  * renderer into one classic script, written into the page after the
  * preview's scripts and `window.ReviewCopy`, what the copy is: `{ copy,
- * file, reviewers, name, reads, drawn, images, send? }`.
+ * file, reviewers, name, modes, reads, drawn, images, send? }`.
+ *
+ * Its `modes`, `{ commenting, filling }`, are what the branch's `mode:` lets
+ * the reviewer do (src/modes.js): without commenting, there's no composer,
+ * and without filling, its form is drawn shut, as a slide's is. A copy made
+ * before it said so does both, as every copy did then.
+ *
+ * With `beside`, the address its `beside:` gives (src/beside.js), what it's
+ * about is shown in a frame beside it, which a link to the same site opens
+ * in; it can be hidden, widened, or opened in a tab of its own. The frame
+ * is kept outside the body, which each drawing replaces, so it isn't loaded
+ * again each time.
  *
  * The page is the preview on its own (`Preview.alone`, gh-317), and the
  * composer (gh-320) writes on it as the reviewer: one of `reviewers`,
@@ -47,6 +58,8 @@ const KEY = `reader-review:${copy?.copy}${copy?.as == null ? '' : `:${copy.as}`}
 const back = source?.back ?? null;
 // A live page, served by the writer's reader.
 const live = copy?.live ?? null;
+// What the reviewer may do here: write asides, fill in the form, or both.
+const modes = copy?.modes ?? { commenting: true, filling: true };
 
 /** What's been written of this copy in this browser, who wrote it, and when it was sent back: `{ changes, who, sentAt }`. */
 function loaded() {
@@ -125,9 +138,9 @@ function draw() {
     if (Object.hasOwn(copy.reads ?? {}, rel)) return copy.reads[rel];
     throw new Error(`${rel} wasn't sent with the copy`);
   };
-  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined });
+  const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined, fill: modes.filling, review: modes });
   const body = out.body.replace(IMG_SRC, inline).replace(BACKDROP_URL, inline);
-  const data = { type: 'render', css: out.css, body, working: true, source: page.src, writer: who()?.name ?? '' };
+  const data = { type: 'render', css: out.css, body, working: true, fill: modes.filling, source: page.src, writer: who()?.name ?? '' };
   // To the preview's scripts, as from the page itself (Preview.fromApp).
   window.dispatchEvent(new MessageEvent('message', { data, source: window, origin: location.origin }));
   document.body.append(bar);
@@ -149,6 +162,7 @@ function textOf(at) {
 function sink(record) {
   if (state.sentAt) throw new Error('This copy has been sent back: nothing more can be sent from it.');
   if (live?.closed) throw new Error('This page is closed for asides: it takes no more.');
+  if (!modes.commenting) throw new Error('This page is for filling in only: it takes no asides.');
   const why = asides.textRefused(record.text.trim());
   if (why) throw new Error(`It can’t be sent back as it is: ${why}.`);
   const line = asides.sentLine(page.src, page.origin, record.line);
@@ -183,6 +197,7 @@ function answer(edits) {
   if (!me) return no('Who’s reviewing? Pick your name first, then fill it in.');
   if (state.sentAt || back) return no('This copy has been sent back: nothing more can be sent from it.');
   if (live?.closed) return no('This page is closed: it takes nothing more.');
+  if (!modes.filling) return no('This page is for comments only: its form isn’t for filling in.');
   const sent = source.src.split(/\r?\n/);
   let changes = state.changes.slice();
   for (const e of edits) {
@@ -240,6 +255,28 @@ const STYLE = `
 .rv-send:focus-visible, .rv-who:focus-visible { outline: 2px solid var(--gm-accent, Highlight); outline-offset: 2px; }
 @media (forced-colors: active) { .rv-send, .rv-who { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
 @media print { .rv-bar { display: none; } }
+/* What it's about, in a frame beside it: the page keeps the rest of the window. */
+.rv-beside { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: var(--rv-beside, 50vw); display: none; flex-direction: column; background: var(--gm-paper, Canvas); border-left: 1px solid var(--gm-rule, GrayText); }
+.rv-beside-on .rv-beside { display: flex; }
+.rv-beside-on body { margin-right: var(--rv-beside, 50vw); }
+.rv-beside-on .rv-bar { right: calc(var(--rv-beside, 50vw) + 16px); max-width: calc(100vw - var(--rv-beside, 50vw) - 32px); }
+.rv-beside-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--gm-rule, GrayText); color: var(--gm-ink, CanvasText); font: 0.86rem/1.3 var(--gm-sans, system-ui, sans-serif); }
+.rv-beside-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-soft, GrayText); }
+.rv-beside-out { color: inherit; white-space: nowrap; }
+.rv-beside-hide { min-height: 32px; padding: 0 14px; border: 1.5px solid var(--gm-ink, ButtonText); border-radius: 999px; background: none; color: inherit; font: 600 0.86rem/1 var(--gm-sans, system-ui, sans-serif); cursor: pointer; }
+.rv-beside iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+.rv-beside-edge { position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none; }
+.rv-beside-edge:focus-visible { outline: 2px solid var(--gm-accent, Highlight); }
+.rv-dragging .rv-beside iframe { pointer-events: none; }
+.rv-site[hidden] { display: none; }
+@media (max-width: 60rem) {
+  .rv-beside { width: 100vw; border-left: 0; }
+  .rv-beside-on body { margin-right: 0; }
+  .rv-beside-on .rv-bar, .rv-beside-edge { display: none; }
+}
+@media print { .rv-beside-on .rv-beside { display: none; } .rv-beside-on body { margin-right: 0; } }
+/* Sent for comments only: a Done button is shut, as the boxes beside it are, and looks it. */
+.rv-comments-only .section-done:disabled { opacity: 0.5; }
 `;
 const bar = document.createElement('div');
 bar.className = 'rv-bar';
@@ -262,7 +299,119 @@ for (const r of reviewers) {
   });
   pick.append(b);
 }
-bar.append(said, pick, send);
+// Shows the frame beside the page again, once it's hidden (`besides`).
+const site = Object.assign(document.createElement('button'), { type: 'button', className: 'rv-who rv-site', textContent: 'Show the site', hidden: true });
+bar.append(said, pick, site, send);
+
+/**
+ * What the page is about, `address`, in a frame beside it, to the right,
+ * as wide as the reviewer last left it; shown at first on a wide window,
+ * and as they last left it after that. A link to the same site, pressed
+ * on the page, opens there. A link with a key held, or to anywhere else,
+ * is the browser's, as ever.
+ */
+function besides(address) {
+  const root = document.documentElement;
+  const { origin } = new URL(address);
+  const WIDE = `${KEY}:beside`;
+  const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  const pane = make('aside', { className: 'rv-beside' });
+  pane.setAttribute('aria-label', 'What this is about');
+  const edge = make('div', { className: 'rv-beside-edge', tabIndex: 0 });
+  edge.setAttribute('role', 'separator');
+  edge.setAttribute('aria-orientation', 'vertical');
+  edge.setAttribute('aria-label', 'Width of the site beside the page');
+  const where = make('span', { className: 'rv-beside-where' });
+  const out = make('a', { className: 'rv-beside-out', target: '_blank', rel: 'noopener noreferrer', textContent: 'Open in a new tab' });
+  const hide = make('button', { type: 'button', className: 'rv-beside-hide', textContent: 'Hide' });
+  const head = make('div', { className: 'rv-beside-head' });
+  head.append(where, out, hide);
+  // Nothing of this page's address, its secret among it, goes with what the frame loads.
+  const frame = make('iframe', { title: 'The site this is about', referrerPolicy: 'no-referrer' });
+  pane.append(edge, head, frame);
+  root.append(pane);
+
+  const remembered = () => {
+    try {
+      return JSON.parse(localStorage.getItem(WIDE)) ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const remember = (more) => {
+    try {
+      localStorage.setItem(WIDE, JSON.stringify({ ...remembered(), ...more }));
+    } catch {
+      /* not kept, then */
+    }
+  };
+  const widen = (percent) => {
+    const w = Math.min(75, Math.max(25, Math.round(percent)));
+    root.style.setProperty('--rv-beside', `${w}vw`);
+    edge.setAttribute('aria-valuenow', String(w));
+    return w;
+  };
+  const show = (on) => {
+    root.classList.toggle('rv-beside-on', on);
+    site.hidden = on;
+    remember({ shown: on });
+  };
+  const go = (url) => {
+    const u = new URL(url);
+    frame.src = u.href;
+    out.href = u.href;
+    where.textContent = `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
+    show(true);
+  };
+
+  edge.setAttribute('aria-valuemin', '25');
+  edge.setAttribute('aria-valuemax', '75');
+  const kept = remembered();
+  widen(kept.width ?? 50);
+  go(address);
+  show(kept.shown ?? window.matchMedia?.('(min-width: 60rem)').matches ?? true);
+  hide.addEventListener('click', () => show(false));
+  site.addEventListener('click', () => show(true));
+
+  // Dragged, or moved by the arrows, its edge sets how wide it is.
+  edge.addEventListener('pointerdown', (e) => {
+    edge.setPointerCapture?.(e.pointerId);
+    root.classList.add('rv-dragging');
+  });
+  edge.addEventListener('pointermove', (e) => {
+    if (root.classList.contains('rv-dragging')) widen(((window.innerWidth - e.clientX) / window.innerWidth) * 100);
+  });
+  const letGo = () => {
+    if (!root.classList.contains('rv-dragging')) return;
+    root.classList.remove('rv-dragging');
+    remember({ width: Number(edge.getAttribute('aria-valuenow')) });
+  };
+  edge.addEventListener('pointerup', letGo);
+  edge.addEventListener('pointercancel', letGo);
+  edge.addEventListener('keydown', (e) => {
+    const by = { ArrowLeft: 5, ArrowRight: -5 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    remember({ width: widen(Number(edge.getAttribute('aria-valuenow')) + by) });
+  });
+
+  // A link to the same site opens beside the page, before the page's own handling of it.
+  window.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest?.('a[href]');
+    if (!a || a.closest('.rv-beside')) return;
+    let url;
+    try {
+      url = new URL(a.getAttribute('href'), location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== origin) return;
+    e.preventDefault();
+    e.stopPropagation();
+    go(url.href);
+  }, true);
+}
 let note = '';
 const plural = (n) => `${n} aside${n === 1 ? '' : 's'}`;
 /** How much `changes` are, said: `2 asides and 1 answer`. */
@@ -272,7 +421,11 @@ function told(changes) {
   return [notes && plural(notes), answers && `${answers} answer${answers === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || plural(0);
 }
 // What the reviewer can do here, before they've done any.
-const hint = () => (openLines().size ? 'Fill it in, or write an aside beside any line' : 'Write an aside beside any line');
+function hint() {
+  const fill = modes.filling && openLines().size;
+  if (!modes.commenting) return fill ? 'Fill it in' : 'There’s nothing here to fill in';
+  return fill ? 'Fill it in, or write an aside beside any line' : 'Write an aside beside any line';
+}
 
 function say(text) {
   note = text;
@@ -391,7 +544,10 @@ async function flush() {
 send.addEventListener('click', async () => {
   if (live) return flush();
   if (state.sentAt) return;
-  if (!state.changes.length) return say('Nothing to send yet: fill something in, or write an aside beside a line, first.');
+  if (!state.changes.length) {
+    const first = [modes.filling && 'fill something in', modes.commenting && 'write an aside beside a line'].filter(Boolean).join(', or ');
+    return say(`Nothing to send yet: ${first}, first.`);
+  }
   const changes = state.changes;
   let why = '';
   if (copy.send) {
@@ -442,12 +598,14 @@ let started = false;
 function start() {
   if (started || back || state.sentAt || !who() || live?.closed) return;
   started = true;
-  window.Asides.setUp({ sink, me: who().name });
+  if (modes.commenting) window.Asides.setUp({ sink, me: who().name });
   draw();
 }
 
 if (asides && copy && source) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: STYLE }));
+  if (copy.beside) besides(copy.beside);
+  document.documentElement.classList.toggle('rv-comments-only', !modes.filling);
   ready(source.src).then(() => {
     settle();
     start();

@@ -81,6 +81,11 @@ export function titleOf(meta, file) {
  * time, in ms, that the page is drawn as of (now, if not given): a page past
  * the time its front matter says it's open until is drawn as a record.
  * `layout` is how much of a page this is, when it isn't all of one: see columns.js.
+ * `fill`, false, draws its form shut, as a slide's is, wherever it's drawn:
+ * a review copy sent for comments only (src/modes.js). `review`, the modes
+ * of a page drawn for a reviewer (`{ commenting, filling }`), heads its
+ * columns "Document" and "Comments", or as `speaker:` and `listener:` say,
+ * with a word under "Comments" on how to write one (src/columns.js).
  */
 export function render(src, options) {
   return renderWith(md, FEATURES, src, options);
@@ -97,10 +102,10 @@ export function makeRenderer(features) {
 }
 
 /** render(), by `md`, built from `features`. */
-function renderWith(md, features, src, { file, read, line = 0, shared = {}, frontMatter, lines = false, background, fonts, drawn, for: purpose = 'preview', now, layout } = {}) {
+function renderWith(md, features, src, { file, read, line = 0, shared = {}, frontMatter, lines = false, background, fonts, drawn, for: purpose = 'preview', now, layout, fill = true, review = null } = {}) {
   if (!PURPOSES.includes(purpose)) throw new Error(`A page is drawn for one of ${PURPOSES.join(', ')}, not ${purpose}`);
   const text = src || '';
-  const drawing = { for: purpose, what: layout && layout !== 'page' ? 'part' : 'file', lines: Boolean(lines) };
+  const drawing = { for: purpose, what: layout && layout !== 'page' ? 'part' : 'file', lines: Boolean(lines), fill: fill !== false };
   const env = { lineBase: line, file, read, shared, frontMatter, drawn, drawing, now, [LINES]: lines };
   const tokens = md.parse(text, env);
   const meta = env.frontMatter || {};
@@ -108,11 +113,12 @@ function renderWith(md, features, src, { file, read, line = 0, shared = {}, fron
   const notes = env.margin || [];
 
   // Column headings ("Speaker" / "Listener") only help when the document
-  // names its voices; a journal entry doesn't need them.
-  const headings = Boolean(drawing.what === 'file' && notes.length && (meta.speaker || meta.listener));
+  // names its voices; a journal entry doesn't need them. A page sent for
+  // review always has them, so a reviewer sees the margin is theirs.
+  const headings = Boolean(drawing.what === 'file' && (review || (notes.length && (meta.speaker || meta.listener))));
   const title = titleOf(meta, file);
 
-  const page = columns(md, tokens, env, { headings, title, layout });
+  const page = columns(md, tokens, env, { headings, title, layout, review });
   // Then each feature's pass over the finished page, if it has one.
   const body = features.reduce((html, f) => (f.html ? f.html(html) : html), figures(page.body.trim()));
   const behind = backdrop(background === undefined ? readBackground(meta.background) : background);

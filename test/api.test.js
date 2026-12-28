@@ -15,7 +15,7 @@ const API = {
   'reader/export': ['exportHtml'],
   'reader/asides': ['STYLES', 'blankComments', 'declareReviewer', 'readAsides', 'readKey', 'writeAside'],
   'reader/build': ['bundle', 'languagesIn', 'readerPlugin', 'reviewScripts'],
-  'reader/review': ['createContent', 'createReviews', 'merge', 'progressOf', 'reviewersOf', 'shortHash', 'stateOf', 'writer'],
+  'reader/review': ['aboutTime', 'createContent', 'createReviews', 'merge', 'progressOf', 'reviewersOf', 'shortHash', 'stateOf', 'timeIn', 'writer'],
 };
 
 test('package.json exports the public API, and only it', () => {

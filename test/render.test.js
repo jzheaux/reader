@@ -179,10 +179,10 @@ function drawingOf(options) {
 }
 
 test('a page says on env.drawing what it is drawn for, and whether it is a whole file or a part (gh-283)', () => {
-  assert.deepEqual(drawingOf(), { drawing: { for: 'preview', what: 'file', lines: false }, lines: false });
-  assert.deepEqual(drawingOf({ lines: true }), { drawing: { for: 'preview', what: 'file', lines: true }, lines: false }, 'with its lines, for a script on the page to write by (gh-320)');
-  assert.deepEqual(drawingOf({ for: 'export' }).drawing, { for: 'export', what: 'file', lines: false });
-  assert.deepEqual(drawingOf({ for: 'present', layout: 'slide' }).drawing, { for: 'present', what: 'part', lines: false });
-  assert.deepEqual(drawingOf({ for: 'export', layout: 'part' }).drawing, { for: 'export', what: 'part', lines: false });
+  assert.deepEqual(drawingOf(), { drawing: { for: 'preview', what: 'file', lines: false, fill: true }, lines: false });
+  assert.deepEqual(drawingOf({ lines: true }), { drawing: { for: 'preview', what: 'file', lines: true, fill: true }, lines: false }, 'with its lines, for a script on the page to write by (gh-320)');
+  assert.deepEqual(drawingOf({ for: 'export' }).drawing, { for: 'export', what: 'file', lines: false, fill: true });
+  assert.deepEqual(drawingOf({ for: 'present', layout: 'slide' }).drawing, { for: 'present', what: 'part', lines: false, fill: true });
+  assert.deepEqual(drawingOf({ for: 'export', layout: 'part' }).drawing, { for: 'export', what: 'part', lines: false, fill: true });
   assert.throws(() => render('x\n', { for: 'print' }), /drawn for one of preview, present, export, not print/);
 });

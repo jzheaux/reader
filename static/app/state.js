@@ -93,7 +93,7 @@ export const readOnly = () => Boolean(state.current?.readOnly);
 
 /**
  * The editor takes typing only in Edit, with no deck open, on a file that's
- * written. A branch in `mode: commenting` is held to it only on a review
+ * written. A branch in a review mode is held to it only on a review
  * copy or a live page: reader is the writer's own (gh-324).
  */
 export function lockEditor() {

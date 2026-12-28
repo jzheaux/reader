@@ -18,7 +18,7 @@
  *   POST /api/restore          { trash } -> { path }: and back
  *   GET  /api/export?path=     the document as one HTML file, to save
  *   POST /api/export           { path, drawn? } -> the same, with what the preview frame drew set into it
- *                              a branch in `mode: commenting` as a review copy, `story.review.html` (src/review.js);
+ *                              a branch in a review mode as a review copy, `story.review.html` (src/review.js);
  *                              served beyond this machine, its Send back sends here (`sendBackFor`, #69)
  *   POST /api/review-copy/close   { copy } -> { copy, open: false }: no review of it is taken from now on
  *   POST /api/import           { html } -> { path, copy, asides }: a review copy sent back as a file, its reviewer's asides
@@ -97,7 +97,7 @@ import { extract, closesAt } from './page.js';
 import { slides, pages, isDeck, isSlides } from './slides.js';
 import { exportHtml } from './export.js';
 import { createReviews } from './review.js';
-import { modeOf, liveOf } from './branches.js';
+import { modesOf, liveOf } from './branches.js';
 import { mergeInto } from './merge.js';
 import { version } from './version.js';
 import { note, NOTE, NoteError } from './soundfont.js';
@@ -641,13 +641,13 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   }
 
   /**
-   * The document as one HTML file; a branch in `mode: commenting` as a
-   * review copy (src/review.js), which sends its review back here when it
+   * The document as one HTML file; a branch in a review mode (`mode:
+   * commenting`, `filling`, or both) as a review copy (src/review.js), which sends its review back here when it
    * can be reached.
    */
   async function sendExport(req, res, rel, drawn) {
     if (!DOC_EXTS.has(path.extname(String(rel)).toLowerCase())) throw new PathError(`not a document: ${rel}`);
-    if (modeOf(content.read(rel).text) === 'commenting') {
+    if (modesOf(content.read(rel).text)) {
       const { name, html } = await reviews.exportCopy(rel, { drawn, send: sendBackFor(req), writer: await writing });
       return sendSaved(res, name, html);
     }

@@ -12,11 +12,15 @@ a deck they set every slide.
 
 Front matter (`Title`, `Author`, `Date`, `Tags`, `Speaker`, `Listener`)
 becomes the masthead; without a `Title` the file name is used. `Speaker`
-and `Listener` head the two columns, the text's and the asides'. Any other
-key shows in the byline as `key: value`, but for those reader reads itself
+and `Listener` head the two columns, the text's and the asides'. `Time`
+says how long it takes to read or work through, and the byline says it in
+words: `time: 45m` is "About 45 minutes", and `90s`, `1.5h` and
+`20 minutes` are read too; a time it can't read isn't shown. A deck of
+slides' `time:` is its talk's length, for the speaker view, and stays out
+of the byline. Any other key shows in the byline as `key: value`, but for those reader reads itself
 (`font:`, `accent:`, `background:` and the rest below, `type:` (see
 [Work and present](presenting.md)), `open-until:` (see
-[Forms](forms.md)), and a deck's `time:`, `paging:` and
+[Forms](forms.md)), and a deck's `paging:` and
 `transition:`) and one holding keys of its own (`multibox:`).
 
 ```markdown
@@ -25,6 +29,7 @@ title: DevNexus, day 1
 author: Josh Cummings
 date: March 2026
 tags: security, java
+time: 20m
 ---
 ```
 
