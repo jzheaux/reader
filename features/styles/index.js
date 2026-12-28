@@ -411,6 +411,8 @@ function apply(token, names) {
 
 export default {
   name: 'styles',
+  // A definition's styles are its whole entry's; a task's background leaves its box where it is.
+  requires: ['definitions', 'tasks'],
   plugin: styles,
   late: (md) => md.core.ruler.push('style_after', after),
   css: fs.readFileSync(new URL('./styles.css', import.meta.url), 'utf8'),

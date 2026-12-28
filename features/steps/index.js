@@ -43,7 +43,7 @@ export function steps(md) {
 
 export default {
   name: 'steps',
-  requires: ['tasks', 'badges'],
+  requires: ['fields', 'definitions', 'tasks', 'badges'],
   plugin: steps,
   css: fs.readFileSync(new URL('./steps.css', import.meta.url), 'utf8'),
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),

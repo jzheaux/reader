@@ -572,6 +572,8 @@ function choiceNames(md) {
 
 export default {
   name: 'qa',
+  // A choice with a blank among its words is picked once it's written in.
+  requires: ['fields'],
   plugin: qa,
   // Names an answer's choices once the rest have drawn the words.
   late: choiceNames,

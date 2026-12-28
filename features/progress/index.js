@@ -109,6 +109,8 @@ function barNames(md) {
 
 export default {
   name: 'progress',
+  // Beside a row's box or picture, it takes the width that's left.
+  requires: ['row'],
   plugin: progress,
   // Named once the rest have drawn the words after it.
   late: barNames,

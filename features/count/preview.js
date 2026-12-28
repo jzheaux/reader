@@ -18,6 +18,9 @@
   function show(root) {
     for (const multiplier of root.querySelectorAll('.multiplier')) {
       const by = picked(multiplier);
+      // The multiple as its button reads, for a log to say (features/source.js's `multipliers`).
+      if (by === '1') delete multiplier.dataset.now;
+      else multiplier.dataset.now = [...multiplier.querySelectorAll('.multiply')].find((b) => b.dataset.by === by).textContent;
       for (const b of multiplier.querySelectorAll('.multiply')) b.setAttribute('aria-pressed', String(b.dataset.by === by));
       for (const count of root.querySelectorAll(`.count[data-multiplier="${multiplier.dataset.multiplier}"]`)) {
         const as = JSON.parse(count.dataset.by);

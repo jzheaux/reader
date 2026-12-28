@@ -346,6 +346,8 @@ function boxNames(md) {
 
 export default {
   name: 'tasks',
+  // A field's own boxes aren't tasks, nor is a press on a field one on the task it's in.
+  requires: ['fields'],
   plugin: tasks,
   clears: cleared,
   css: fs.readFileSync(new URL('./tasks.css', import.meta.url), 'utf8'),

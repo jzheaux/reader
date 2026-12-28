@@ -119,6 +119,8 @@ export function ingredients(md) {
 
 export default {
   name: 'ingredients',
+  // The recipe is the section with the multiplier; a step's stage isn't among its words.
+  requires: ['tasks', 'count'],
   plugin: ingredients,
   css: fs.readFileSync(new URL('./ingredients.css', import.meta.url), 'utf8'),
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),

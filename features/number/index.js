@@ -49,6 +49,8 @@ export function numbers(md) {
 
 export default {
   name: 'number',
+  // Alone in a column, it fills it.
+  requires: ['columns'],
   plugin: numbers,
   css: fs.readFileSync(new URL('./number.css', import.meta.url), 'utf8'),
 };
