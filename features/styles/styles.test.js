@@ -15,7 +15,7 @@ test('::: styles every block until the closing :::', () => {
   const style = `class="font" style="color: var\\(--gm-red\\); --font: 'georgia'"`;
   assert.match(body, new RegExp(`<h1 class="font" id="h" style="color: var\\(--gm-red\\); --font: 'georgia'">H</h1>`));
   assert.match(body, new RegExp(`<p ${style}>text</p>`));
-  assert.match(body, /<li class="font task" style="[^"]*"><input type="checkbox" class="task-box" data-line="4" [^>]*> task<\/li>/);
+  assert.match(body, /<li class="font task" style="[^"]*"><input type="checkbox" class="task-box" data-line="4" [^>]*> <span id="words:\d+">task<\/span><\/li>/);
   assert.match(body, /<td class="font" style="text-align:right; color: var\(--gm-red\); --font: 'georgia'">2<\/td>/);
   assert.match(body, /<hr>/);
   assert.match(body, /<code>\[c\]\{red\}\n<\/code>/);
@@ -88,11 +88,11 @@ test('inside a ::: block, a glossary, displayed math and callouts are still them
 
 test('braces after a list item\'s bullet and box style the whole item, its box included', () => {
   const { body } = render('- ( ) {bg-lemonchiffon} **High** · excited\n  @ Closest word: ( ) Happy ( ) Joyful\n- [ ] {red  monospace} task\n- {Navy} plain\n- [x][ ][ ] {gray} onion\n\n1) [ ] {bg-lavender} a step\n');
-  assert.match(body, /<li class="bg task" style="--bg: lemonchiffon"><input type="radio" class="choice-box"[^>]* data-on="- \(x\) \{bg-lemonchiffon\} \*\*High\*\* · excited" data-off="- \( \) \{bg-lemonchiffon\} \*\*High\*\* · excited" aria-label="High · excited"> <strong>High<\/strong> · excited\n<span class="field"/);
-  assert.match(body, /<li class="font task" style="color: var\(--gm-red\); --font: monospace"><input type="checkbox"[^>]* data-on="- \[x\] \{red {2}monospace\} task"[^>]* aria-label="task"> task<\/li>/);
+  assert.match(body, /<li class="bg task" style="--bg: lemonchiffon"><input type="radio" class="choice-box"[^>]* data-on="- \(x\) \{bg-lemonchiffon\} \*\*High\*\* · excited" data-off="- \( \) \{bg-lemonchiffon\} \*\*High\*\* · excited" aria-labelledby="words:\d+"> <span id="words:\d+"><strong>High<\/strong> · excited<\/span>\n<span class="field"/);
+  assert.match(body, /<li class="font task" style="color: var\(--gm-red\); --font: monospace"><input type="checkbox"[^>]* data-on="- \[x\] \{red {2}monospace\} task"[^>]*> <span id="words:\d+">task<\/span><\/li>/);
   assert.match(body, /<li style="color: var\(--gm-blue\)">plain<\/li>/);
-  assert.match(body, /<li class="task staged" style="color: var\(--gm-slate\)">.*data-lines="\[&quot;- \[ \]\[ \]\[ \] \{gray\} onion&quot;.*aria-label="onion: 1 of 3"|<li class="task staged" style="color: var\(--gm-slate\)"><button[^>]*aria-label="onion: 1 of 3"[^>]*data-lines="\[&quot;- \[ \]\[ \]\[ \] \{gray\} onion&quot;/);
-  assert.match(body, /<li class="bg task step" style="--bg: lavender" data-n="1"[^>]*><input type="checkbox"[^>]* data-on="1\) \[x\] \{bg-lavender\} a step"[^>]*> a step<\/li>/);
+  assert.match(body, /<li class="task staged" style="color: var\(--gm-slate\)">.*data-lines="\[&quot;- \[ \]\[ \]\[ \] \{gray\} onion&quot;.*aria-label="1 of 3"|<li class="task staged" style="color: var\(--gm-slate\)"><button[^>]*aria-label="1 of 3"[^>]*data-lines="\[&quot;- \[ \]\[ \]\[ \] \{gray\} onion&quot;/);
+  assert.match(body, /<li class="bg task step" style="--bg: lavender" data-n="1"[^>]*><input type="checkbox"[^>]* data-on="1\) \[x\] \{bg-lavender\} a step"[^>]*> <span id="words:\d+">a step<\/span><\/li>/);
   assert.doesNotMatch(body.replace(/data-[a-z]+="[^"]*"/g, ''), /\{|[\uE000-\uE009]/);
 });
 
@@ -104,7 +104,7 @@ test('braces that aren\'t all style names, or aren\'t right after an item\'s bul
   assert.match(body, /<li><span style="color: var\(--gm-red\)">c<\/span> d<\/li>/);
   assert.match(body, /<li>\{red\}e<\/li>/);
   assert.match(body, /<li>f \{red\}<\/li>/);
-  assert.match(body, /aria-label="g \{red\}"> g \{red\}<\/li>/);
+  assert.match(body, /> <span id="words:\d+">g \{red\}<\/span><\/li>/);
   assert.match(body, /<li>h\n\{red\} i<\/li>/);
   assert.match(body, /<p>\{red\} j<\/p>/);
   assert.match(body, /<pre><code>- \{red\} k\n<\/code><\/pre>/);
@@ -158,9 +158,9 @@ test('uppercase sets a span, a ::: block, a list item and a heading in capitals,
   const { body } = render(src);
   assert.match(body, /<span class="uppercase">Today’s prompt<\/span>: why\?/);
   assert.match(body, /<p class="uppercase" style="color: var\(--gm-red\)">label<\/p>/);
-  assert.match(body, /<li class="uppercase task"><input type="checkbox"[^>]* data-on="- \[x\] \{uppercase\} Walk"[^>]*> Walk<\/li>/);
+  assert.match(body, /<li class="uppercase task"><input type="checkbox"[^>]* data-on="- \[x\] \{uppercase\} Walk"[^>]*> <span id="words:\d+">Walk<\/span><\/li>/);
   assert.match(body, /<h2 class="uppercase" id="ways-to-embrace-today">Ways to embrace today<\/h2>/);
-  assert.match(body, /<h2 class="uppercase task-heading" id="done" style="color: var\(--gm-blue\)" aria-labelledby="section-\d+"><span class="section-title" id="section-\d+">Done<\/span><button type="button" class="section-done"[^>]* aria-label="Done: Done"[^>]*><\/button><\/h2>/);
+  assert.match(body, /<h2 class="uppercase task-heading" id="done" style="color: var\(--gm-blue\)" aria-labelledby="section-\d+"><span class="section-title" id="section-\d+">Done<\/span><button type="button" class="section-done"[^>]* aria-label="Done"[^>]*><\/button><\/h2>/);
   assert.doesNotMatch(body, /\{uppercase\}<|>\{|--font: 'uppercase'/i);
 });
 

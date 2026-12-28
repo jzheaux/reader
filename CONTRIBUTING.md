@@ -95,6 +95,7 @@ it will start reader again, which is what lets the page watch for it.
 | `static/print.html` | the empty page a document is printed from, out of sight |
 | `features/source.js` | for features that read the source as written: each line read before anything else (`readLines`), a placeholder left in the text and turned into tokens once parsed, the page's sections (`sections`), escaping |
 | `features/layout.js` | what the `:::` layouts share: each layout's feature declares itself and the words it reads on its fence (`declare`), so one left out is no layout, and a block's panes, by `+++` lines or one to a block, for each to draw |
+| `features/words.js` | naming a control by the words drawn beside it, whichever feature drew them: the words in a span with an id, which it points at with `aria-labelledby` (gh-298) |
 | `features/choices.js` | choices to pick one of on a line, `( )` and `(x)`, read alike for a field and an answer, with the line each writes when picked (gh-253) |
 | `features/blank.js` | a blank to fill in, as any feature draws one (fields, definitions), and whether a page can be worked where it's drawn: not on a slide, not once exported, not once it's a record (`open-until:`) |
 | `features/rows.js` | the page cut into rows, each passage beside the notes in the margin about it, whichever feature wrote them; and the block a note is written after (`lastBlockBefore`), where the words an aside chooses are |

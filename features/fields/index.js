@@ -221,6 +221,7 @@ export function fields(md) {
       if (found[k].inline) t.content = found[k].label;
       // A field of choices is a question (see source.js's tags).
       const picks = !t.meta.inline && choices(t.meta.text, t.meta.head, t.meta.value);
+      if (!t.meta.inline) t.meta = { ...t.meta, apart: true };
       if (picks) t.meta = { ...t.meta, answered: answeredBy(picks, inlineBlanks(t.meta.text)) };
       return t;
     });

@@ -5,7 +5,7 @@ import { slides } from '../../src/slides.js';
 
 test('a `1)` item with a box is a step, its badge the box', () => {
   const { body } = render('### Steps\n1) [x] Heat the oil.\n2) [ ] Add the onion.\n');
-  assert.match(body, /<li class="task step step-done" data-n="1" data-steps="0"[^>]*><input type="checkbox" class="task-box" data-line="1"[^>]* checked> Heat the oil.<\/li>/);
+  assert.match(body, /<li class="task step step-done" data-n="1" data-steps="0"[^>]*><input type="checkbox" class="task-box" data-line="1"[^>]* checked> <span id="words:\d+">Heat the oil.<\/span><\/li>/);
   assert.match(body, /<li class="task step" data-n="2" data-steps="0"/);
 });
 
