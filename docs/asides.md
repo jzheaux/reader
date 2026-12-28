@@ -269,11 +269,22 @@ The paper airplane, **Write**, or leaving it writes the aside into the file unde
 A thread's **Reply** writes a reply in it, `~~`, the same way, at the thread's end.
 Backspace at the start of the text takes off the last chip taken, and one undo takes the aside back out.
 
+To change one you've written, press it: it opens in place, with its topics as chips and its text as you typed it.
+⌘↵, **Write**, or leaving it writes the change; Esc leaves it as it was, and so does leaving it with nothing in it.
+The bin, **Delete**, takes it out, along with any replies of your own under it.
+In Edit, one undo in the source brings back what a change or a deletion took; in Work there's no undo, as for anything written there.
+If someone else has replied to it, there's no bin, as the thread is theirs too, though you can still change what yours says.
+A reply of yours opens the same way, and can always be deleted.
+Only an aside in the voice you'd write one in opens; anyone else's is left as it is.
+A link, a box or a check in it still does what it does, and its chevron still folds it.
+From the keyboard, Tab reaches a pencil on each of your own, **Edit your aside** to a screen reader, which opens it.
+
 In your own file, it's in your own voice, plain `~`, unless the front matter declares a reviewer by your first name, as git knows you (`git config user.name`): then it's written with their alias.
 A reviewer's aside starts with a box, `~# [ ]`, as a thread to resolve; your own voice's is a note, and has none.
 A second aside about the same line, in the same voice, with no other aside or reply between, goes on as the next line of the one before it, as it would if you typed it under that one; its own box, if it would have one, is the first one's.
 A topic of its own, or words chosen, makes it an aside of its own.
-On a [review copy](exporting.md#a-review-copy) or a live page, which only add asides, it's refused instead, and says so.
+On a [review copy](exporting.md#a-review-copy) or a live page, it's refused instead, and says so.
+There, your own asides are the ones in your name, written on the page or sent from it before, and changing or deleting one goes back to the writer as writing one does; there's no undo there.
 A page past the time it's open until still takes an aside: it's about the record, and changes nothing in it.
 
 ### For commenting
@@ -287,7 +298,7 @@ mode: commenting
 ---
 ```
 
-It's held to on the pages a reviewer opens, a [review copy](exporting.md#a-review-copy) or a [live page](exporting.md#a-live-review-page): there only asides can be added.
+It's held to on the pages a reviewer opens, a [review copy](exporting.md#a-review-copy) or a [live page](exporting.md#a-live-review-page): there only asides can be added, and the reviewer's own changed or deleted.
 Its [form](forms.md#sent-for-review), if it has one, is shown as it stands, its boxes and fields greyed, as on a slide, so it's plain they're for reading, not for ticking, as on an agenda.
 
 A form to fill in says so too: `mode: filling` is for filling in its form and nothing else, as a survey is, with no asides; `mode: commenting, filling` is for both, and its byline says "Commenting and filling in".

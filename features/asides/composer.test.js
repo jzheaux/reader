@@ -31,7 +31,7 @@ const at = (start) => LINES.findIndex((l) => l.startsWith(start));
 function page(markdown = DOC, { writer = 'Josh', working = true, sink, features } = {}) {
   const p = preview(features ? { features } : {});
   const { Asides } = p.window;
-  if (Asides) Asides.setUp({ sink: sink ?? Asides.intoFile(() => import('./write.js')), me: () => p.window.Preview.writer });
+  if (Asides) Asides.setUp({ sink: sink ?? Asides.intoFile(() => import('./write.js')), own: sink ? null : Asides.inFile(() => import('./write.js')), me: () => p.window.Preview.writer });
   const show = (md = markdown, m = {}) => p.show((features ? makeRenderer(features) : render)(md, { lines: true }).body, { source: md, writer, working, ...m });
   show();
   const $ = (sel) => p.document.querySelector(sel);
@@ -504,4 +504,183 @@ test('Write is a paper airplane, named for a screen reader, and the keys are sai
   const plain = q.beside(at('Two.') - 1);
   assert.equal(plain.querySelector('.gm-compose-how'), null);
   assert.match(q.document.getElementById(plain.querySelector('textarea').getAttribute('aria-describedby')).textContent, /⌘↵ writes/);
+});
+
+// One already there (gh-344): pressed, it opens in the composer.
+const THREADS = `---
+reviewer #: Josh
+reviewer m: Maria
+topic c: Coherence
+---
+
+One line.
+~#c[line]{circle} [ ] \\# Which **line**?
+~~m This one.
+~~# Thanks.
+~m [ ] Hers.
+~~# Mine under hers.
+
+Two lines.
+~# [ ] Alone.
+~~# And again.
+~ The writer's.
+`;
+const on = (start) => THREADS.split('\n').findIndex((l) => l.startsWith(start));
+
+/** The page showing THREADS, with ways to press an aside in it and see what's sent. */
+function threads(opts) {
+  const p = page(THREADS, opts);
+  const part = (start) => p.$(`[data-thread="${on(start)}"], [data-reply="${on(start)}"]`);
+  const press = async (start, sel = 'p, summary', init = {}) => {
+    const el = part(start).matches('.gm-reply') ? part(start).querySelector('p') : part(start).querySelector(sel);
+    el.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init }));
+    for (let i = 0; i < 5; i++) await settle();
+    return p.$('div.gm-composer');
+  };
+  /** The file, with the one edit sent made in it. */
+  const file = () => {
+    const sent = p.edits();
+    assert.equal(sent.length, 1, 'one edit');
+    assert.deepEqual([sent[0].undo, sent[0].worked, sent[0].edits.length], [true, false, 1], 'and one undo');
+    return withEdits(THREADS, sent[0].edits);
+  };
+  return { ...p, part, press, file };
+}
+
+for (const working of [true, false]) {
+  const mode = working ? 'Work' : 'Edit';
+
+  test(`in ${mode}, an aside of your own, pressed, opens in its place with its topic, its mark and its text, and is written again as one edit`, async () => {
+    const p = threads({ working });
+    const form = await p.press('~#c');
+    assert.ok(form, 'it opens');
+    assert.ok(p.part('~#c').contains(form) && p.part('~#c').classList.contains('gm-again'), 'where it was');
+    assert.equal(form.querySelector('textarea').value, '# Which **line**?', 'as it was typed');
+    assert.deepEqual([...form.querySelectorAll('.gm-compose-by > *')].map((n) => n.textContent), ['Josh', 'Coherence', 'circle']);
+    assert.match(form.querySelector('.gm-compose-head').textContent, /Edit aside about “line”, as Josh/);
+    assert.equal(form.querySelector('.gm-compose-delete'), null, 'Maria replied, so it can\'t be deleted');
+    await p.write('# Which word?');
+    assert.equal(p.file(), THREADS.replace('Which **line**?', 'Which word?'));
+    assert.equal(p.$('div.gm-composer'), null, 'and closes');
+  });
+
+  test(`in ${mode}, a reply of your own opens and is written again, or deleted, in anyone's thread`, async () => {
+    const p = threads({ working });
+    assert.ok(await p.press('~~# Mine under'));
+    assert.equal(p.part('~~# Mine under').hidden, true, 'the composer in its place');
+    await p.write('Mine, again.');
+    assert.equal(p.file(), THREADS.replace('Mine under hers.', 'Mine, again.'));
+    await p.press('~~# Thanks');
+    p.click(p.$('.gm-compose-delete'));
+    for (let i = 0; i < 5; i++) await settle();
+    assert.equal(p.file(), THREADS.replace('~~# Thanks.\n', ''));
+  });
+
+  test(`in ${mode}, an aside only you have replied to is deleted with your replies`, async () => {
+    const p = threads({ working });
+    await p.press('~# [ ] Alone');
+    p.click(p.$('.gm-compose-delete'));
+    for (let i = 0; i < 5; i++) await settle();
+    assert.equal(p.file(), THREADS.replace('~# [ ] Alone.\n~~# And again.\n', ''));
+    assert.equal(p.$('div.gm-composer'), null);
+    assert.ok(p.document.activeElement === p.$('.gm-compose-add'), 'the keyboard is on the button beside its line');
+  });
+
+  test(`in ${mode}, one that isn't yours doesn't open`, async () => {
+    const p = threads({ working });
+    for (const start of ['~m [ ] Hers', '~~m This', '~ The writer']) assert.equal(await p.press(start), null, start);
+    assert.equal(p.part('~m [ ] Hers').querySelector(':scope > .gm-own-edit'), null, 'nor from the keyboard');
+    const writer = threads({ working, writer: 'Someone' });
+    assert.equal(await writer.press('~# [ ] Alone'), null, 'nor a reviewer\'s, in the writer\'s own voice');
+    assert.ok(await writer.press('~ The writer'), 'whose own is `~`');
+  });
+}
+
+test('Esc, or leaving it as it was, writes nothing, and it\'s shown as it was', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Something else.');
+  p.key('Escape');
+  assert.equal(p.$('div.gm-composer'), null);
+  assert.ok(!p.part('~# [ ] Alone').classList.contains('gm-again'));
+  assert.ok(p.document.activeElement === p.part('~# [ ] Alone').querySelector(':scope > .gm-own-edit'), 'the keyboard on its own button');
+  await p.press('~# [ ] Alone');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.$('div.gm-composer'), null);
+  await p.press('~~# Thanks');
+  p.type('   ');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.part('~~# Thanks').hidden, false, 'emptied and left, it stays');
+  assert.equal(p.edits().length, 0);
+});
+
+test('leaving one that says something else writes it, and a topic taken off is a change too', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Not alone.');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.file(), THREADS.replace('Alone.', 'Not alone.'));
+  await p.press('~#c');
+  p.click(p.$('.gm-compose-by .gm-topic'));
+  p.click(p.$('.gm-compose-write'));
+  await left();
+  assert.equal(p.file(), THREADS.replace('~#c[line]', '~#[line]'));
+});
+
+test('what takes a press of its own in an aside keeps it: its chevron, its check, a link, words selected, a key', async () => {
+  const p = threads();
+  const summary = p.part('~# [ ] Alone').querySelector('summary');
+  summary.getBoundingClientRect = () => ({ left: 100, top: 0, right: 200, bottom: 20, width: 100, height: 20 });
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 90 }), null, 'its chevron, left of its words');
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 120, detail: 0 }), null, 'Enter on its line folds it');
+  assert.equal(await p.press('~# [ ] Alone', '.gm-resolve', { clientX: 120 }), null);
+  p.edits();
+  p.document.getSelection().selectAllChildren(summary);
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 120 }), null, 'words selected in it');
+  p.document.getSelection().removeAllRanges();
+  assert.ok(await p.press('~# [ ] Alone', 'summary', { clientX: 120 }));
+});
+
+test('from the keyboard, each of your own has a button that opens it, named for a screen reader', async () => {
+  const p = threads();
+  assert.deepEqual(p.$$('.gm-own-edit').map((b) => b.getAttribute('aria-label')), ['Edit your aside', 'Edit your reply', 'Edit your reply', 'Edit your aside', 'Edit your reply']);
+  p.click(p.part('~# [ ] Alone').querySelector(':scope > .gm-own-edit'));
+  for (let i = 0; i < 5; i++) await settle();
+  const form = p.$('div.gm-composer');
+  assert.ok(p.document.activeElement === form.querySelector('textarea'));
+  const bin = form.querySelector('.gm-compose-delete');
+  assert.deepEqual([bin.getAttribute('aria-label'), bin.title, bin.textContent.trim()], ['Delete', 'Delete', '']);
+  const said = form.querySelector('textarea').getAttribute('aria-describedby').split(' ').map((id) => p.document.getElementById(id).textContent).join(' ');
+  assert.match(said, /Esc leaves it as it was/);
+});
+
+test('one being written again is kept over a render, wherever it is by then, and not offered Delete once someone has replied', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Half wr');
+  const now = THREADS.replace('One line.', 'Zero.\n\nOne line.').replace('~~# And again.\n', '~~# And again.\n~~m Hm.\n');
+  p.show(now);
+  const form = p.$('div.gm-composer');
+  assert.equal(form.querySelector('textarea').value, 'Half wr');
+  assert.equal(form.closest('.gm-aside-cell').dataset.thread, String(on('~# [ ] Alone') + 2));
+  assert.equal(form.querySelector('.gm-compose-delete'), null);
+  await p.write('Written.');
+  assert.equal(withEdits(now, p.edits()[0].edits), now.replace('Alone.', 'Written.'));
+});
+
+test('a page that gives no way to change an aside opens none, as one written for an earlier reader', async () => {
+  const p = threads({ sink: () => {} });
+  assert.equal(await p.press('~# [ ] Alone'), null);
+  assert.equal(p.$('.gm-own-edit'), null);
+  assert.ok(p.$('.gm-reply-add'), 'though one can be written');
+});
+
+test('Delete and the pencil take 24 pixels square, in a control\'s ink, and are drawn in the system\'s colours', () => {
+  const css = fs.readFileSync(new URL('./asides.css', import.meta.url), 'utf8');
+  assert.match(css, /\.gm-compose-delete,\n\.gm-own-edit \{[^}]*width: 24px;\n {2}height: 24px;[^}]*color: var\(--gm-control-ink\);/);
+  const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
+  assert.match(forced, /\.gm-compose-delete, \.gm-own-edit,[^{]*\{\s*border-color: ButtonText;\s*background: ButtonFace;\s*color: ButtonText;/);
 });

@@ -8,8 +8,8 @@
  * words at its start. A thread's Resolve button writes its aside's `[x]`
  * (gh-199). The legend's chips filter the asides by who and what about,
  * dimming the rest, as the address keeps it (gh-21). And the composer
- * writes one from the page (gh-320), in Work and Edit. Runs in the preview
- * frame.
+ * writes one from the page (gh-320), in Work and Edit, and writes the
+ * writer's own again, or takes it out (gh-344). Runs in the preview frame.
  */
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
@@ -157,6 +157,8 @@
   function measure() {
     for (const d of document.querySelectorAll('details.gm-thread')) {
       if (d.checkVisibility && !d.checkVisibility()) continue;
+      // Its words are out of sight while they're written again (gh-344).
+      if (d.parentElement.matches('.gm-again')) continue;
       const summary = d.querySelector(':scope > summary');
       const wasOne = d.classList.contains('gm-one-line');
       let one = d.children.length === 1;
@@ -284,11 +286,21 @@
   // declares can be picked, and the ways to mark words are the page's own
   // to say (`.gm-compose-key`, index.js).
   //
-  //   Asides.setUp({ sink, me })
+  // An aside or a reply already there in the voice that's writing opens in
+  // the composer when it's pressed (gh-344), where the page can change one,
+  // to be written again or deleted.
+  //
+  //   Asides.setUp({ sink, me, own })
   //     `sink(record)` keeps an aside, and may return a promise: one that's
   //     refused says why, in the composer, which stays open. `me` is who's
   //     writing, a name or a function giving one. With no sink, there's no
   //     composer. A page of its own sets its own (a review copy, #68).
+  //     `own` changes one already there, `{ read, change, remove }`; without
+  //     it, none opens. `read(line, raw)` gives the one of theirs that starts
+  //     on `line`, or, once the page is drawn again, the one that still reads
+  //     `raw`, as `readAside` does (write.js), or null; `change(record)` keeps
+  //     `{ line, raw, topics, style, text }`, and `remove({ line, raw })` takes
+  //     it out. Each may return a promise, refused as the sink's is.
   //
   //   Asides.intoFile(load)
   //     reader's own sink: the record written into the file as the app's
@@ -296,7 +308,10 @@
   //     `load()` gives, and sent as one edit that inserts its lines, from
   //     the line it goes under, which it's checked against, as a tick is,
   //     with one undo. Set up for the page in the app.
-  const composing = { sink: null, me: () => '' };
+  //
+  //   Asides.inFile(load)
+  //     reader's own `own`: each change one edit to the file, and one undo.
+  const composing = { sink: null, own: null, me: () => '' };
   const lineNo = (el) => (el.dataset.line != null ? Number(el.dataset.line) : null);
   const SPEAKER_LINE = '.gm-speaker [data-line]';
   /** What the page says can go in an aside: `{ reviewers, topics, styles }`, or null. */
@@ -531,7 +546,7 @@
   // margin's flow, under the asides about lines before its own, so it
   // covers none of them.
   let form = null;
-  let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from
+  let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element
   let made = 0;        // for the ids the `#` list's options go by
   function open(about, kept = {}) {
     close({ focus: false });
@@ -548,7 +563,8 @@
     form.classList.remove('gm-compose-as', 'gm-own');
     form.setAttribute('role', 'form');
     form.setAttribute('aria-label', about.reply ? 'Reply' : 'Aside');
-    const what = about.reply ? 'Reply' : about.words ? `About “${about.words}”` : 'Aside';
+    if (about.own) form.className = 'gm-composer gm-compose-again';
+    const what = about.own ? `Edit ${about.reply ? 'reply' : 'aside'}${about.words ? ` about “${about.words}”` : ''}` : about.reply ? 'Reply' : about.words ? `About “${about.words}”` : 'Aside';
     // What it is and whose, said, as the chip and the place show it.
     const head = document.createElement('p');
     head.className = 'gm-compose-head vh';
@@ -623,8 +639,17 @@
     const keys = document.createElement('span');
     keys.id = `${id}-keys`;
     keys.hidden = true;
-    keys.textContent = '⌘↵ writes; Esc takes it away';
+    keys.textContent = `⌘↵ writes; Esc ${about.own ? 'leaves it as it was' : 'takes it away'}`;
     actions.append(keys);
+    // One already there can be taken out, a bin, at the other end from Write,
+    // unless someone else has replied to it: the thread is theirs too.
+    if (about.own?.alone) {
+      const bin = Object.assign(document.createElement('button'), { type: 'button', className: 'gm-compose-delete', title: 'Delete' });
+      bin.setAttribute('aria-label', 'Delete');
+      bin.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      bin.addEventListener('click', () => takeOut());
+      actions.append(bin);
+    }
     form.append(actions);
 
     for (const t of kept.topics ?? []) {
@@ -788,7 +813,16 @@
       }, 0);
     });
 
-    if (about.reply) {
+    if (about.own) {
+      // In the place of what it says now, its replies left as they are.
+      if (about.reply) {
+        about.part.before(form);
+        about.part.hidden = true;
+      } else {
+        about.part.querySelector(':scope > .gm-thread').before(form);
+        about.part.classList.add('gm-again');
+      }
+    } else if (about.reply) {
       const reply = about.cell.querySelector('.gm-reply-add');
       if (reply) reply.hidden = true;
       about.cell.insertBefore(form, reply);
@@ -820,7 +854,9 @@
     const who = voice(key);
     const topics = picked();
     const style = form.querySelector('.gm-compose-mark')?.dataset.style || undefined;
-    const r = { line: opened.line, alias: who?.alias ?? '', topics, reply: Boolean(opened.reply), text: form.querySelector('textarea').value.trimEnd() };
+    const text = form.querySelector('textarea').value.trimEnd();
+    if (opened.own) return { line: opened.line, raw: opened.own.raw, topics, ...(style && { style }), text };
+    const r = { line: opened.line, alias: who?.alias ?? '', topics, reply: Boolean(opened.reply), text };
     // A reviewer's aside is a thread to resolve; the writer's own is a note.
     if (r.alias && !r.reply) r.box = true;
     if (opened.words && !opened.reply) {
@@ -840,9 +876,12 @@
       said.hidden = false;
       return;
     }
+    // One already there that says what it did is left as it is.
+    const { own } = opened;
+    if (own && r.text === own.text && r.style === own.style && r.topics.join() === own.topics.join()) return void close({ focus });
     const mine = form;
     try {
-      await composing.sink(r);
+      await (own ? composing.own.change(r) : composing.sink(r));
     } catch (err) {
       if (form !== mine) return;
       said.textContent = err?.message || String(err);
@@ -852,18 +891,46 @@
     if (form === mine) close({ focus });
   }
 
+  /** Takes the aside that's open out, and gives the keyboard to what's left there. */
+  async function takeOut() {
+    const mine = form;
+    const { line, own, part, cell, reply } = opened;
+    try {
+      await composing.own.remove({ line, raw: own.raw });
+    } catch (err) {
+      if (form !== mine) return;
+      const said = form.querySelector('.gm-compose-error');
+      said.textContent = err?.message || String(err);
+      said.hidden = false;
+      return;
+    }
+    Preview.say?.(reply ? 'Reply deleted' : 'Aside deleted');
+    if (form !== mine) return;
+    close({ focus: false });
+    if (reply) return void cell.querySelector('.gm-reply-add')?.focus({ preventScroll: true });
+    // The button beside the line it was about, where another can be written.
+    const above = [...(part.closest('.gm-pair')?.querySelectorAll(SPEAKER_LINE) ?? [])].filter((n) => aboutable(n) && lineNo(n) < line);
+    const at = Math.max(...above.map(lineNo));
+    aim(above.filter((n) => lineNo(n) === at).at(-1), { on: false });
+    if (add?.isConnected) add.focus({ preventScroll: true });
+  }
+
   function close({ focus = true } = {}) {
     if (!form) return;
     const from = opened;
     form.remove();
     form = null;
     opened = null;
-    const reply = from?.reply ? from.cell.querySelector('.gm-reply-add') : null;
+    if (from?.own) {
+      from.part.hidden = false;
+      from.part.classList.remove('gm-again');
+    }
+    const reply = from?.reply && !from.own ? from.cell.querySelector('.gm-reply-add') : null;
     if (reply) reply.hidden = false;
     later();
     if (!focus) return;
     // The keyboard goes back to what opened it.
-    const back = from?.reply ? reply : add;
+    const back = from?.own ? from.part.querySelector(':scope > .gm-own-edit') : from?.reply ? reply : add;
     if (back?.isConnected) back.focus({ preventScroll: true });
   }
 
@@ -895,8 +962,77 @@
     open({ line: Number(cell.dataset.thread), reply: true, cell });
   });
 
+  /** The aside or the reply `node` is in, or null. */
+  const partOf = (node) => node.closest?.('.gm-reply') ?? (node.closest?.('.gm-replies') ? null : node.closest?.('.gm-aside-cell[data-thread]')) ?? null;
+  /** Whether `part` is in the voice that's writing, whose own it is. */
+  function isOwn(part) {
+    const who = voice(keyOf());
+    if (who) return part.dataset.by === who.alias;
+    // An alias that isn't declared may be someone's.
+    return !part.dataset.by && ![...part.querySelectorAll('.gm-unknown')].some((n) => partOf(n) === part);
+  }
+  /** Opens `part`, one of the writing voice's own, in the composer, in its place. */
+  async function again(part) {
+    // What's being written elsewhere is written first, as leaving it does.
+    if (form?.querySelector('textarea').value.trim()) {
+      await submit({ focus: false });
+      if (form) return;
+    }
+    const line = Number(part.dataset.reply ?? part.dataset.thread);
+    let own;
+    try {
+      own = composing.own.read(line);
+      if (own?.then) own = await own;
+    } catch {
+      return;
+    }
+    if (own && part.isConnected) openOwn(own, part);
+  }
+  function openOwn(own, part, kept = own) {
+    open({ line: own.line, words: own.words, nth: own.nth, reply: own.reply, own, part, cell: part.closest('.gm-aside-cell') }, kept);
+  }
+  // Pressed, by its words, one of their own opens. What takes a press of its
+  // own in it keeps it, as does its chevron, which folds it; and words
+  // selected in it are only that.
+  const PRESSED = 'a, button, input, select, textarea, label, audio, video, iframe, [tabindex], [role="button"], [data-text], .gm-composer';
+  document.addEventListener('click', (e) => {
+    if (!composing.own || !can() || e.button || e.target.closest?.(PRESSED)) return;
+    const part = partOf(e.target);
+    if (!part || !isOwn(part)) return;
+    const summary = e.target.closest('summary');
+    if (summary && !summary.parentElement.matches('.gm-thread')) return;
+    // Folded from the keyboard, or by its chevron, left of its words.
+    if (summary && (!e.detail || (!summary.closest('.gm-one-line') && e.clientX < summary.getBoundingClientRect().left))) return;
+    const sel = document.getSelection?.();
+    if (sel && !sel.isCollapsed && part.contains(sel.anchorNode)) return;
+    e.preventDefault();
+    again(part);
+  });
+  // For the keyboard and a screen reader, each has a button that opens it,
+  // out of sight till the keyboard's on it.
+  function edits() {
+    for (const part of document.querySelectorAll('.gm-aside-cell[data-thread], .gm-reply[data-reply]')) {
+      const has = part.querySelector(':scope > .gm-own-edit');
+      const own = Boolean(composing.own) && can() && isOwn(part);
+      part.classList.toggle('gm-is-own', own);
+      if (!own) {
+        has?.remove();
+        continue;
+      }
+      if (has) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gm-own-edit';
+      b.setAttribute('aria-label', part.matches('.gm-reply') ? 'Edit your reply' : 'Edit your aside');
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      b.addEventListener('click', () => again(part));
+      part.prepend(b);
+    }
+  }
+
   function setUp() {
     replies();
+    edits();
     if (!can()) {
       close({ focus: false });
       add?.remove();
@@ -918,14 +1054,19 @@
     keep() {
       if (!form) return null;
       const r = record();
-      return { about: { ...opened, el: null, cell: null }, text: form.querySelector('textarea').value, topics: r.topics, style: r.style };
+      return { about: { ...opened, el: null, cell: null, part: null }, text: form.querySelector('textarea').value, topics: r.topics, style: r.style };
     },
     restore(root, kept) {
       form = null;
       setUp();
       if (!kept || !can()) return;
       const { about } = kept;
-      if (about.reply) {
+      if (about.own) {
+        // Wherever it is now, if it still says what it did. Read before, so at once.
+        const own = composing.own?.read(about.line, about.own.raw);
+        const part = own && document.querySelector(own.reply ? `.gm-reply[data-reply="${own.line}"]` : `.gm-aside-cell[data-thread="${own.line}"]`);
+        if (part) openOwn(own, part, kept);
+      } else if (about.reply) {
         const cell = document.querySelector(`.gm-aside-cell[data-thread="${about.line}"]`);
         if (cell) open({ ...about, cell }, kept);
       } else {
@@ -953,20 +1094,50 @@
     };
   }
 
+  /** reader's own `own`: an aside in the file, written again or taken out, as one edit. */
+  function inFile(load) {
+    let writer = null;
+    // Loaded once, and at hand from then on.
+    const using = (f) => (writer ? f(writer) : load().then((m) => f(writer = m)));
+    const alias = () => voice(keyOf())?.alias ?? '';
+    const make = (r, f) => using((w) => {
+      const src = Preview.source;
+      const at = typeof src === 'string' && w.readAside(src, { line: r.line, alias: alias(), raw: r.raw });
+      if (!at) throw new Error('It’s changed in the file since you opened it: press Esc, and open it again');
+      const was = src.split(/\r?\n/);
+      const now = f(w, src, at.line).split(/\r?\n/);
+      let from = 0;
+      while (from < was.length && from < now.length && was[from] === now[from]) from++;
+      let end = 0;
+      while (end < was.length - from && end < now.length - from && was.at(-1 - end) === now.at(-1 - end)) end++;
+      if (from === was.length && was.length === now.length) return;
+      Preview.edit([{ from, to: was.length - end, before: was.slice(from, was.length - end), after: now.slice(from, now.length - end) }], { undo: true, worked: false });
+    });
+    return {
+      read: (line, raw) => (typeof Preview.source === 'string' ? using((w) => w.readAside(Preview.source, { line, alias: alias(), raw })) : null),
+      change: async (r) => make(r, (w, src, line) => w.changeAside(src, { ...r, line, alias: alias() }).src),
+      remove: async (r) => make(r, (w, src, line) => w.removeAside(src, { line, alias: alias() }).src),
+    };
+  }
+
   window.Asides = {
-    setUp({ sink = null, me = '' } = {}) {
+    setUp({ sink = null, me = '', own = null } = {}) {
       composing.sink = typeof sink === 'function' ? sink : null;
+      composing.own = composing.sink && own ? own : null;
       composing.me = typeof me === 'function' ? me : () => me;
       setUp();
     },
     intoFile,
+    inFile,
   };
   // In the app, an aside goes into the file, in the voice of whoever's
   // writing there. The writer is loaded as a lazy script is, from the
   // frame's own location (CONTRIBUTING.md).
   if (!Preview.alone) {
+    const load = () => import(new URL('/features/asides/write.js', location.href).href);
     window.Asides.setUp({
-      sink: intoFile(() => import(new URL('/features/asides/write.js', location.href).href)),
+      sink: intoFile(load),
+      own: inFile(load),
       me: () => Preview.writer,
     });
   }

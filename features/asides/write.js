@@ -13,6 +13,10 @@
  * than the aside's text: a heading, a rule, a fence, raw HTML, a form or a
  * note of reader's, a box that resolves a thread, or another aside. A list,
  * a quote and emphasis stay, as in a comment on GitHub.
+ *
+ * One already written is read back as it was typed (`readAside`), written
+ * again (`changeAside`) or taken out (`removeAside`) by the voice it's in
+ * (gh-344), its box, the words it's about and every other line kept.
  */
 
 import { preprocess } from './preprocess.js';
@@ -205,6 +209,14 @@ function wordsOf(words, nth) {
   return nth > 1 || /#\d+$/.test(w) ? `${written}#${nth ?? 1}` : written;
 }
 
+/** What an aside's `text` says, a line at a time, with no blank lines at either end. */
+function saidIn(text) {
+  const said = String(text ?? '').replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '').split('\n');
+  said[0] = said[0].trimStart();
+  if (!said[0]) throw new TypeError('An aside says something: `text` is empty');
+  return said;
+}
+
 /**
  * Writes an aside into `src`, under its `line`, and returns the file, `src`,
  * with where it went: `line`, its first line, and `lines`, how many it
@@ -229,6 +241,9 @@ function wordsOf(words, nth) {
  *   straight above it, the same voice's, write it there, as that one's next
  *   lines, rather than refuse; its `box` then goes unwritten, as the one
  *   above has its own. An aside about words is one of its own already
+ * @param {boolean} [aside.apart] with a `box`, write it under the same
+ *   voice's all the same, as a box starts an aside of its own; only code that
+ *   puts together what was written apart needs to
  *
  * Every other line of the file is left as it is. It throws when the line
  * isn't one that's drawn (the front matter, a comment, fenced code, a blank
@@ -237,7 +252,7 @@ function wordsOf(words, nth) {
  * on the aside or reply above it, the same voice's, rather than be one of
  * its own: lines in a row with the same mark are one aside.
  */
-export function writeAside(src, { line, alias = '', topics = [], words, nth, style, reply = false, box = false, join = false, text } = {}) {
+export function writeAside(src, { line, alias = '', topics = [], words, nth, style, reply = false, box = false, join = false, apart = false, text } = {}) {
   const { lines, eol } = linesOf(src);
   if (!Number.isInteger(line) || line < 0 || line >= lines.length) throw new RangeError(`No line ${line}: the file has ${lines.length}`);
 
@@ -253,9 +268,7 @@ export function writeAside(src, { line, alias = '', topics = [], words, nth, sty
   if (reply && box) throw new TypeError('A reply is in its thread, which its aside resolves: no box');
 
   // What it says, a line at a time, as the parser will read it back.
-  const said = String(text ?? '').replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '').split('\n');
-  said[0] = said[0].trimStart();
-  if (!said[0]) throw new TypeError('An aside says something: `text` is empty');
+  const said = saidIn(text);
 
   // Where it goes: straight under the line, after the threads there.
   const { out, hidden, fenced: code } = readable(lines);
@@ -280,7 +293,7 @@ export function writeAside(src, { line, alias = '', topics = [], words, nth, sty
   if (thread) {
     const last = reply ? thread.replies?.at(-1) : thread.replies?.length ? null : thread;
     const above = last && (reply ? REPLY_RUN : ASIDE_RUN).exec(lines[last.line])?.[1];
-    if (last && above === run && (reply || words == null)) {
+    if (last && above === run && (reply || words == null) && !(apart && box)) {
       if (!join) throw new RangeError(`It would carry on the ${reply ? 'reply' : 'aside'} on line ${last.line}, from the same voice: write it there instead`);
       carries = true;
     }
@@ -296,4 +309,138 @@ export function writeAside(src, { line, alias = '', topics = [], words, nth, sty
   });
   lines.splice(at, 0, ...written);
   return { src: lines.join(eol), line: at, lines: written.length };
+}
+
+/**
+ * Every aside and reply in `src`, in the file's order, each as `readAsides`
+ * reads it, with whether it's a `reply` and the line its `thread` starts on;
+ * and what's left, the file's `lines` that aren't an aside's, by number.
+ * A blank line that goes with the aside above it is in neither.
+ */
+export function partsOf(src) {
+  const { lines } = linesOf(src);
+  const read = preprocess(readable(lines).out.join('\n'), keyOf(lines));
+  const parts = read.asides.flatMap((a) => [{ ...a, reply: false, thread: a.line }, ...(a.replies ?? []).map((r) => ({ ...r, reply: true, thread: a.line }))]);
+  const taken = new Set(parts.flatMap((p) => p.lines));
+  const drawn = new Set(read.lines);
+  const rest = lines.map((_, i) => i).filter((i) => !taken.has(i) && (drawn.has(i) || lines[i].trim()));
+  return { lines, parts, rest, source: read.source };
+}
+
+/** Whether an aside or a reply is in `alias`'s voice: a reviewer's, or, with '', the writer's own, `~`. */
+export const inVoice = (part, alias) => (part.by?.who?.alias ?? '') === alias && (alias !== '' || !part.by?.unknown.length);
+
+/** A line as it was typed, `escapeAsideLine`'s backslashes off, when they're the ones it puts there. */
+function unescaped(line) {
+  for (const typed of [line.replace(/\\([-*_=])/g, '$1'), line.replace(/^([ \t]*)\\/, '$1')]) {
+    if (typed !== line && escapeAsideLine(typed) === line) return typed;
+  }
+  return line;
+}
+
+/** An aside's lines as written after its mark, and as they were typed. */
+function wordsIn(lines, part) {
+  const stored = part.lines.map((l, i) => lines[l].slice(part.prefixes[i].length));
+  return { stored, typed: stored.map(unescaped) };
+}
+
+/**
+ * The aside or reply of `alias`'s that starts on `line` of `src`, as it was
+ * typed, to be written again: `{ line, raw, reply, text, topics, words,
+ * nth, style, alone }`, or null when there's none there, or it's someone
+ * else's. `raw` is its lines as they stand; given back, it finds the aside
+ * again wherever it's gone since, the nearest to `line`. `alone` says no one
+ * else has replied to it, so it may be taken out.
+ */
+export function readAside(src, { line, alias = '', raw } = {}) {
+  const { lines, parts } = partsOf(src);
+  const rawOf = (p) => p.lines.map((l) => lines[l]);
+  const [part] = parts
+    .filter((p) => inVoice(p, alias) && (raw ? rawOf(p).join('\n') === raw.join('\n') : p.line === line))
+    .sort((a, b) => Math.abs(a.line - line) - Math.abs(b.line - line));
+  if (!part) return null;
+  return {
+    line: part.line,
+    raw: rawOf(part),
+    reply: part.reply,
+    text: wordsIn(lines, part).typed.join('\n').trimEnd(),
+    topics: (part.by?.topics ?? []).map((t) => t.alias),
+    ...(part.select && { words: part.select.text, nth: part.select.nth, ...(part.select.style && { style: part.select.style }) }),
+    alone: (part.replies ?? []).every((r) => inVoice(r, alias)),
+  };
+}
+
+/** The aside or reply of `alias`'s that starts on `line`, or a refusal. */
+function ownPart(read, line, alias) {
+  const part = read.parts.find((p) => p.line === line);
+  if (!part) throw new RangeError(`Line ${line} doesn't start an aside`);
+  if (!inVoice(part, alias)) throw new RangeError(`The aside on line ${line} is someone else's`);
+  return part;
+}
+
+/**
+ * Writes the aside or reply of `alias`'s that starts on `line` of `src`
+ * again, with `topics`, `text` and the `style` its words are marked in, as
+ * `writeAside` takes them. The words it's about, its box as it stands, and
+ * its replies are kept, and a line of it that's typed as it was is left as
+ * written. Returns what `writeAside` does. It throws when there's no aside
+ * of that voice's there, and when, written so, it would run on with one
+ * beside it, as lines in a row with the same mark are one aside.
+ */
+export function changeAside(src, { line, alias = '', topics = [], style, text } = {}) {
+  const { lines, eol } = linesOf(src);
+  const read = partsOf(src);
+  const part = ownPart(read, line, alias);
+  const key = keyOf(lines);
+  for (const t of topics) if ([...t].length !== 1 || key.get(t)?.kind !== 'topic') throw new TypeError(`Not a topic the front matter declares: ${JSON.stringify(t)}`);
+  if (style != null && !STYLES.includes(style)) throw new TypeError(`Not a way to mark words: ${JSON.stringify(style)}, but one of ${STYLES.join(', ')}`);
+  if (style != null && !part.select) throw new TypeError('A style marks words, and this aside is about none');
+
+  const said = saidIn(text);
+  const { stored, typed } = wordsIn(lines, part);
+  const asWritten = new Map(typed.map((t, i) => [t, stored[i]]));
+  const run = `${alias}${[...new Set([...topics, ...(part.by?.unknown ?? [])])].join('')}`;
+  const mark = `${/^[ \t]*/.exec(lines[line])[0]}${part.reply ? '~~' : '~'}${run}`;
+  const about = part.select ? `[${wordsOf(part.select.text, part.select.nth)}]${style ? `{${style}}` : ''}` : '';
+  const box = part.box ? ` [${part.box.checked ? 'x' : ' '}]` : '';
+  const written = said.map((l, n) => {
+    if (!l.trim()) return mark;
+    return `${n ? mark : `${mark}${about}${box}`} ${l === typed[n] ? stored[n] : asWritten.get(l) ?? escapeAsideLine(l)}`;
+  });
+  lines.splice(line, part.lines.length, ...written);
+
+  const now = lines.join(eol);
+  const sizes = (parts) => parts.map((p) => (p.line === line ? written.length : p.lines.length)).join();
+  const after = partsOf(now).parts;
+  if (sizes(after) !== sizes(read.parts) || after.find((p) => p.line === line)?.lines.length !== written.length) {
+    throw new RangeError('It would run on with the aside beside it, from the same voice: give it a topic of its own');
+  }
+  return { src: now, line, lines: written.length };
+}
+
+/**
+ * Takes the aside or reply of `alias`'s that starts on `line` out of `src`,
+ * an aside's replies with it, leaving the rest of the page as it would be
+ * had it never been written. Returns the file, `src`, with the `line` it was
+ * on and how many `lines` went. It throws when there's no aside of that
+ * voice's there, and when someone else has replied to it, as the thread is
+ * theirs too.
+ */
+export function removeAside(src, { line, alias = '' } = {}) {
+  const { lines, eol } = linesOf(src);
+  const read = partsOf(src);
+  const part = ownPart(read, line, alias);
+  if (!(part.replies ?? []).every((r) => inVoice(r, alias))) throw new RangeError('Someone else has replied to it, so it stays');
+  let count = endOf(part) - line + 1;
+  lines.splice(line, count);
+  // The blank line after it went with it, when that's what the page reads
+  // (preprocess.js), or the line above would have two under it.
+  if (partsOf(lines.join(eol)).source !== read.source && lines[line]?.trim() === '') {
+    const without = lines.filter((_, i) => i !== line);
+    if (partsOf(without.join(eol)).source === read.source) {
+      lines.splice(line, 1);
+      count++;
+    }
+  }
+  return { src: lines.join(eol), line, lines: count };
 }

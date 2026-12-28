@@ -11,7 +11,7 @@ import { asides } from './index.js';
 import { ASIDES } from './preprocess.js';
 import { page } from '../../src/page.js';
 import { render } from '../../src/render.js';
-import { declareReviewer, writeAside as write, readAsides, readKey, escapeAsideLine } from './write.js';
+import { declareReviewer, writeAside as write, readAside, changeAside, removeAside, readAsides, readKey, escapeAsideLine } from './write.js';
 
 /** The file it writes, which most of these look at; where it went is tested on its own. */
 const writeAside = (src, aside) => write(src, aside).src;
@@ -383,4 +383,73 @@ test('writeAside with join still starts a new aside for another topic, words or 
   assert.equal(all[0].box, undefined, 'no box made by what was typed');
   assert.equal(all[0].text, 'One.\n\\[x] not a resolve\n\\# not a heading', 'escaped, as its markdown');
   assert.deepEqual(drawn(joined), drawn(alias.src), 'the page reads as it did');
+});
+
+// One already there (gh-344), read back as it was typed, written again, and taken out.
+const KEY = '---\nreviewer #: Josh\nreviewer m: Maria\ntopic c: Coherence\n---\n';
+const file = (body) => `${KEY}\n${body}`;
+const lineOf = (src, start) => src.split('\n').findIndex((l) => l.startsWith(start));
+
+test('an aside written is read back as it was typed, and written again as it is, for whatever was typed', () => {
+  for (const text of ['Plain.', '# not a heading', '[x] not a box', '---', '- a list\n- of two', '> a quote', 'Two\n\nparagraphs', '!term: x', '~ tilde', '@ Field:', 'a \\* star', '``` fence', '<b>hi</b>', '  indented', 'Q: why?\nA: so']) {
+    const src = write(DOC, { line: LINE, alias: '#', topics: ['c'], words: 'lazy dog', style: 'circle', box: true, text }).src;
+    const got = readAside(src, { line: LINE + 1, alias: '#' });
+    assert.equal(got.text, text.trimStart(), JSON.stringify(text));
+    assert.deepEqual([got.topics, got.words, got.nth, got.style, got.reply, got.alone], [['c'], 'lazy dog', 1, 'circle', false, true]);
+    assert.equal(changeAside(src, { line: got.line, alias: '#', topics: got.topics, style: got.style, text: got.text }).src, src, `${JSON.stringify(text)} as it was`);
+  }
+});
+
+test("only an aside in the voice asked for is read: a reviewer's, or the writer's own", () => {
+  const src = file('Line.\n~m [ ] Hers.\n~~# Mine.\n~ The writer\'s.\n~z A typo.\n');
+  const at = (s) => lineOf(src, s);
+  assert.equal(readAside(src, { line: at('~m'), alias: '#' }), null);
+  assert.equal(readAside(src, { line: at('~m') }), null, 'nor as the writer');
+  assert.equal(readAside(src, { line: at('~m'), alias: 'm' }).alone, false, 'someone else replied');
+  assert.deepEqual([readAside(src, { line: at('~~#'), alias: '#' }).reply, readAside(src, { line: at('~~#'), alias: '#' }).alone], [true, true]);
+  assert.equal(readAside(src, { line: at('~ ') }).text, "The writer's.");
+  assert.equal(readAside(src, { line: at('~z') }), null, 'an alias not declared may be anyone\'s');
+  // Found again by what it says, once lines have come above it.
+  const moved = src.replace('Line.\n', 'New.\n\nLine.\n');
+  assert.equal(readAside(moved, { line: at('~m'), alias: 'm', raw: ['~m [ ] Hers.'] }).line, at('~m') + 2);
+  assert.equal(readAside(moved, { line: at('~m'), alias: 'm', raw: ['~m [ ] His.'] }), null);
+});
+
+test('written again, an aside keeps its box, its words, its replies and its indent, and lines left as they were', () => {
+  const src = file('- An item\n  ~m[item]{circle} [x] Which?\n  ~m # by hand\n  ~~# That one.\n\nNext.\n');
+  const line = lineOf(src, '  ~m[');
+  const out = changeAside(src, { line, alias: 'm', topics: ['c'], text: 'Which one?\n# by hand\n# new' });
+  assert.equal(out.src, file('- An item\n  ~mc[item] [x] Which one?\n  ~mc # by hand\n  ~mc \\# new\n  ~~# That one.\n\nNext.\n'));
+  assert.deepEqual([out.line, out.lines], [line, 3]);
+  const crlf = changeAside(src.replaceAll('\n', '\r\n'), { line, alias: 'm', text: 'One.' }).src;
+  assert.ok(crlf.includes('  ~m[item] [x] One.\r\n  ~~# That one.\r\n'));
+  assert.throws(() => changeAside(src, { line, alias: '#', text: 'Mine now.' }), /someone else's/);
+  assert.throws(() => changeAside(src, { line: 0, alias: 'm', text: 'x' }), /doesn't start an aside/);
+  assert.throws(() => changeAside(src, { line, alias: 'm', text: '  \n ' }), /says something/);
+  assert.throws(() => changeAside(src, { line, alias: 'm', topics: ['q'], text: 'x' }), /Not a topic/);
+  assert.throws(() => changeAside(src, { line, alias: 'm', style: 'neon', text: 'x' }), /Not a way to mark/);
+});
+
+test("written again, an aside that would run on with the one beside it is refused, and neither's changed", () => {
+  const src = file('Line.\n~m One.\n~mc Two.\n~mc[Line] Three.\n');
+  assert.throws(() => changeAside(src, { line: lineOf(src, '~mc Two'), alias: 'm', text: 'Two.' }), /run on with the aside beside it/);
+  assert.throws(() => changeAside(src, { line: lineOf(src, '~m One'), alias: 'm', topics: ['c'], text: 'One.' }), /run on/);
+});
+
+test('taken out, an aside leaves the page as it would be had it never been written, its own replies gone with it', () => {
+  for (const [body, start, left] of [
+    ['Line.\n~m [ ] Hers.\n~~m More.\n~# Mine.\n\nNext.\n', '~m', 'Line.\n~# Mine.\n\nNext.\n'],
+    ['- one\n\n~m Hers.\n\n- two\n', '~m', '- one\n\n- two\n'],
+    ['Line.\n\n~# Mine.\n~m Hers.\n\nNext.\n', '~m', 'Line.\n\n~# Mine.\n\nNext.\n'],
+    ['Line.\n\n~m Hers.\n', '~m', 'Line.\n'],
+    ['Line.\n~# Mine.\n~~m Hers.\n~~# So.\n', '~~m', 'Line.\n~# Mine.\n~~# So.\n'],
+  ]) {
+    const src = file(body);
+    const out = removeAside(src, { line: lineOf(src, start), alias: 'm' });
+    assert.equal(out.src, file(left), body);
+    assert.equal(out.lines, src.split('\n').length - out.src.split('\n').length);
+  }
+  const src = file('Line.\n~m Hers.\n~~# Mine.\n');
+  assert.throws(() => removeAside(src, { line: lineOf(src, '~m'), alias: 'm' }), /Someone else has replied/);
+  assert.throws(() => removeAside(src, { line: lineOf(src, '~~#'), alias: 'm' }), /someone else's/);
 });

@@ -284,5 +284,8 @@ export default {
     Refused: review.ReviewError,
     added: review.addedAsides,
     insert: review.insertAsides,
+    read: review.readAside,
+    count: review.countAsides,
+    extent: review.extentOf,
   },
 };

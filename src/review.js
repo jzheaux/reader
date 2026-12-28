@@ -16,8 +16,8 @@
  * or else as a new copy of the page, with their asides written into the
  * source it carries, which the writer imports. Either way, what's taken is
  * only the asides they added, each put into the branch under the line it
- * was under, found by its text, so the writer may already be working in
- * it. A copy is taken back once, and not once its branch is merged.
+ * was under, found by its text, and those of their own they wrote again or
+ * took out (gh-344), so the writer may already be working in it. A copy is taken back once, and not once its branch is merged.
  *
  * The page is drawn by the same renderer, in the browser: build/review.js,
  * bundled with esbuild when a copy is first exported, and written into the
@@ -136,6 +136,26 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
   return { name: `${stem}.review.html`, html };
 }
 
+/** Whether two asides a page sent, or takings out of one, say the same. */
+function sameNote(a, b) {
+  const said = ({ kind, line, topics, words, nth, style, reply, text }) => JSON.stringify([kind, line, topics ?? [], words, nth, style, Boolean(reply), text]);
+  return said(a) === said(b);
+}
+
+/** What's kept of `sent`, the asides taken from each text live pages were drawn from: those of `bases`, the newest `MAX_CHANGES`. */
+function keptOf(sent, bases) {
+  const out = {};
+  let n = 0;
+  for (const base of [...bases].reverse()) {
+    const notes = sent[base];
+    if (!notes?.length) continue;
+    n += notes.length;
+    if (n > MAX_CHANGES && Object.keys(out).length) break;
+    out[base] = notes;
+  }
+  return out;
+}
+
 // How many texts a live page keeps that it was drawn from, for asides sent from them.
 const LIVE_BASES = 50;
 
@@ -184,26 +204,30 @@ const reviewIn = (exported, returned) => answersIn(exported, returned, { lines: 
  * `current`, the branch as it is now (gh-337): `answers`, the lines they
  * answered, `[{ line, text }]`, each written over its line, found by its
  * text with its answers cleared, so the last to answer a line has it; and
- * the asides they added to make `rest`, each under its line, found so too.
+ * the asides they added to make `rest`, each under its line, found so too,
+ * and those of theirs they wrote again or took out (gh-344).
  * Anything else in `rest` is refused, saying what. `reviewers` are who may
- * have written them. `{ src, asides, answers, by }`, `by` saying how many
- * asides are each one's, `[{ name, asides }]`.
+ * have written them. `{ src, asides, answers, by, changed }`, `by` saying how
+ * many asides are each one's, `[{ name, asides }]`, and `changed` how many
+ * were written again or taken out.
  */
 function take(current, exported, { answers, rest }, reviewers) {
   const { added, insert, Refused } = asides();
-  const blocks = rest === String(exported).split(/\r?\n/).join('\n') ? [] : added(exported, rest, { reviewers });
+  const did = rest === String(exported).split(/\r?\n/).join('\n') ? { blocks: [], edits: [], deletes: [] } : added(exported, rest, { reviewers });
+  const { blocks } = did;
+  const changed = did.edits.length + did.deletes.length;
   // Only what its mode lets a reviewer do (src/modes.js), as the page it was sent as had it.
   const modes = modesOf(exported) ?? { commenting: false, filling: false };
   if (answers.length && !modes.filling) throw new Refused('It\'s sent for comments only: its form isn\'t for filling in');
-  if (blocks.length && !modes.commenting) throw new Refused('It\'s sent for filling in only: it takes no asides');
+  if ((blocks.length || changed) && !modes.commenting) throw new Refused('It\'s sent for filling in only: it takes no asides');
   const seen = blankComments(current);
   const answered = answers.length ? insertAnswers(current, exported, answers, seen) : current;
   // The copy as answered, and the branch as it now is, compared with their
   // answers cleared, so an aside's line is found whoever answered it.
-  const src = blocks.length ? insert(answered, clearedLines(applyAnswers(exported, answers)), blocks, clearedLines(blankComments(answered))) : answered;
+  const src = blocks.length || changed ? insert(answered, clearedLines(applyAnswers(exported, answers)), did, clearedLines(blankComments(answered))) : answered;
   const count = (list) => list.reduce((n, b) => n + b.lines.filter((l) => /^\s*~(?!~)/.test(l)).length, 0);
   const by = reviewers.map((r) => ({ name: r.name, asides: blocks.reduce((n, b) => n + (b.by?.[r.alias] ?? 0), 0) })).filter((r) => r.asides);
-  return { src, asides: count(blocks), answers: answers.length, by };
+  return { src, asides: count(blocks), answers: answers.length, by, changed };
 }
 
 /** `changes` split by kind: the asides, for the asides feature to check, and the answers. */
@@ -216,18 +240,28 @@ const byKind = (changes) => ({
  * A review's `changes` to `sent`, the copy as it was, checked: its
  * answers, `[{ line, text }]`, and its asides written into it, as the
  * asides feature checks and writes them, `rest`; and their ids. `alias` is
- * who it's from.
+ * who it's from. `had` are the asides already taken from a page drawn from
+ * `sent`: `before` is it with those, and `rest` with these too, one with the
+ * same id in its place (gh-344); `notes` are them all.
  */
-function written(sent, changes, alias) {
-  const { check, apply } = asides();
+function written(sent, changes, alias, had = []) {
+  const { check, apply, merge, Refused } = asides();
   const { notes, answers } = byKind(changes);
   const lines = String(sent).split(/\r?\n/).length;
   const open = answers.length ? answerable(sent) : new Set();
   const answered = answers.map((c) => checkAnswer(c, { sent, alias, lines: open }));
   const checked = notes.map((c) => check(c, { alias, lines }));
+  const whose = new Map(had.map((c) => [c.id, c.alias]));
+  for (const c of checked) if (whose.has(c.id) && whose.get(c.id) !== alias) throw new Refused(`Change ${c.id}: it's of an aside someone else wrote`);
+  const all = merge(had, checked);
+  const live = { together: true };
+  const before = apply(sent, had, live);
   return {
-    answers: answered.map(({ line, text }) => ({ line, text })),
-    rest: checked.length ? apply(sent, checked).src : String(sent),
+    // Counted in `before`, as the rest is.
+    answers: answered.map(({ line, text }) => ({ line: before.origin.indexOf(line), text })),
+    before: before.src,
+    rest: checked.length ? apply(sent, all, had.length ? live : {}).src : before.src,
+    notes: all,
     ids: [...answered, ...checked].map((c) => c.id),
   };
 }
@@ -302,7 +336,7 @@ export function createReviews(content) {
       throw new Refused(`This review is of ${record.file}, which isn't there any more`);
     }
     const took = take(current.text, before, review, shared ? record.reviewers : [who]);
-    if (!took.by.length && !took.answers) {
+    if (!took.by.length && !took.answers && !took.changed) {
       // A hosted page comes back as often as it's downloaded, with something new or not.
       if (record.hosted) return { path: record.file, copy: record.id, asides: 0, answers: 0, by: [] };
       throw new Refused(`${who.name} added no asides to it, and filled nothing in`);
@@ -310,7 +344,7 @@ export function createReviews(content) {
     const saved = content.write(record.file, took.src, { baseMtime: current.mtime });
     const at = arrived ?? new Date().toISOString();
     writeRecord({ ...record, ...(last ? { last } : { returned: at }), reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
-    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by };
+    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by, ...(took.changed && { changed: took.changed }) };
   }
 
   /** What a hosted page that was deployed as the text `from`, by its hash, had in it when it last came back, or that text. */
@@ -342,7 +376,9 @@ export function createReviews(content) {
    * written into the text the page was drawn from, `base`, kept by its
    * hash, and from there into the branch as it is now. A change already
    * taken, by its id, is left out, so a page that sends again after an
-   * answer it didn't get writes nothing twice.
+   * answer it didn't get writes nothing twice; but an aside sent again that
+   * says something else is written again, or taken out (gh-344). For that the
+   * record keeps what's been taken from each text pages were drawn from, `sent`.
    */
   function landLive(record, review, now = Date.now(), as = null) {
     const { Refused } = asides();
@@ -357,18 +393,23 @@ export function createReviews(content) {
     if (!Array.isArray(review.changes) || !review.changes.length) throw new Refused('Asides sent from a page carry their asides');
     if (review.changes.length > MAX_CHANGES) throw new Refused(`A page sends ${MAX_CHANGES} asides at most at once, not ${review.changes.length}`);
     const taken = new Set(record.taken ?? []);
-    const fresh = review.changes.filter((c) => !taken.has(c?.id));
+    const had = record.sent?.[review.base] ?? [];
+    const again = (c) => had.some((h) => h.id === c?.id && !KINDS.includes(c.kind) && !sameNote(h, c));
+    const lost = review.changes.find((c) => c?.kind === 'aside-delete' && c.line == null && taken.has(c.id) && !had.some((h) => h.id === c.id));
+    if (lost) throw new Refused('An aside in it was sent too long ago to take out from this page: load it again');
+    const fresh = review.changes.filter((c) => !taken.has(c?.id) || again(c));
     if (!fresh.length) return { path: record.file, copy: record.id, asides: 0, answers: 0 };
     const alias = as ?? fresh[0]?.alias;
     const who = record.reviewers.find((r) => r.alias === alias);
     if (!who) throw new Refused(`This page is reviewed as someone it wasn't sent to: ${JSON.stringify(alias)}`);
-    const { ids, ...made } = written(base, fresh, alias);
+    const { ids, notes, before, ...made } = written(base, fresh, alias, had);
     const current = content.read(record.file);
-    const took = take(current.text, base, made, [who]);
+    const took = take(current.text, before, made, [who]);
     const saved = content.write(record.file, took.src, { baseMtime: current.mtime });
     const at = new Date(now).toISOString();
-    writeRecord({ ...record, taken: [...taken, ...ids], reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
-    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by };
+    const sent = keptOf({ ...record.sent, [review.base]: notes }, record.bases);
+    writeRecord({ ...record, taken: [...new Set([...taken, ...ids])], sent, reviewer: who.name, reviewed: record.file, reviewedMtime: saved.mtime, arrived: at });
+    return { path: record.file, copy: record.id, asides: took.asides, answers: took.answers, by: took.by, ...(took.changed && { changed: took.changed }) };
   }
 
   const reviews = {
@@ -413,7 +454,7 @@ export function createReviews(content) {
       const drawnFrom = blankComments(text);
       const base = content.keepBase(drawnFrom);
       const bases = [...record.bases.filter((b) => b !== base), base].slice(-LIVE_BASES);
-      writeRecord({ ...record, reviewers, bases });
+      writeRecord({ ...record, reviewers, bases, ...(record.sent && { sent: keptOf(record.sent, bases) }) });
       const closes = openUntilOf(text);
       const until = live.state.until;
       const { html } = await reviewPage(content, { ...record, reviewers }, drawnFrom, {
