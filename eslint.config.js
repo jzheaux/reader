@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
+import { includeIgnoreFile } from 'eslint/config';
 import { SHARED_ENV } from './features/source.js';
 import globals from 'globals';
 
@@ -116,7 +117,9 @@ const featureTangle = {
 };
 
 export default [
-  { ignores: ['node_modules/', 'static/vendor/', 'features/*/vendor/', 'desktop/dist/', 'dist/'] },
+  // What git ignores isn't the project's to lint; nor is what's vendored, which git keeps.
+  includeIgnoreFile(fileURLToPath(new URL('./.gitignore', import.meta.url))),
+  { ignores: ['static/vendor/', 'features/*/vendor/'] },
   js.configs.recommended,
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
