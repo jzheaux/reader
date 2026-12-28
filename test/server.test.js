@@ -75,6 +75,14 @@ test('render puts asides in the gutter column', async () => {
   assert.equal(out.deck, false);
 });
 
+test('render counts each aside once, however many lines it has, whoever wrote it, and none in code (gh-319)', async () => {
+  const notes = async (text, pages) => (await (await json('POST', '/api/render', { text, pages })).json()).notes;
+  const code = '```markdown\n~ an aside, in code\n```\n';
+  assert.equal(await notes(`---\nreviewer m: Maria\n---\n\nThe quick brown fox.\n~ A writer's aside,\n~ of two lines.\n~m Maria's aside.\n\n${code}`), 2);
+  assert.equal(await notes('A line.\n~ A thread.\n~~ Its reply.\n'), 1, 'a thread is one, with its replies');
+  assert.equal(await notes(`---\ntype: workbook\n---\n\n# One\n~ One.\n\n---\n\n# Two\n~ Two.\n~ Still two.\n\n${code}`, true), 2, "through a deck's pages");
+});
+
 test('render says whether the text is a deck, by its type:, for the Present button', async () => {
   const deck = async (text) => (await (await json('POST', '/api/render', { text })).json()).deck;
   assert.equal(await deck('---\ntype: slides\n---\n\n# One\n\n---\n\n# Two\n'), true);
@@ -87,6 +95,7 @@ test('render gives a deck being worked through as pages, and a document as itsel
   const deck = await (await json('POST', '/api/render', { text: '---\ntype: workbook\n---\n\n# One\n\n---\n\n# [x] Two\n', path: 'talk.md', pages: true })).json();
   assert.equal(deck.deck, true);
   assert.deepEqual(deck.pages.map((p) => p.line), [3, 7]);
+  assert.equal(deck.notes, 0);
   assert.match(deck.pages[1].body, /<h1 class="task-heading"/);
   // A deck with no `title:` is titled with its file's name, as the editor is.
   assert.equal(deck.title, 'talk');
