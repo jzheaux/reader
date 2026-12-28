@@ -163,6 +163,12 @@ export function applyEdit({ edits, undo = false, drawn = false, worked = true },
     const had = document.activeElement;
     t.focus({ preventScroll: true });
     closeTyping(t);
+    // Lines taken out to the very end take the line break before them, not
+    // the one after, or WebKit drops the file's last one too (gh-344).
+    if (!change.text && change.end === t.value.length && change.start > 0 && t.value[change.start - 1] === t.value[change.end - 1]) {
+      change.start--;
+      change.end--;
+    }
     t.setSelectionRange(change.start, change.end);
     if (!document.execCommand('insertText', false, change.text)) {
       t.setRangeText(change.text, change.start, change.end);
