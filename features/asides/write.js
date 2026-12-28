@@ -159,6 +159,16 @@ export function readAsides(src) {
   return read.asides;
 }
 
+/**
+ * How many threads in `src` are open: asides with a box still to be ticked
+ * (gh-199). One without a box is a note, and never counts.
+ */
+export function openThreads(src) {
+  // Most files have none, and are only looked through, not parsed.
+  if (!/^[ \t]*~[^\n]*\[ \]/m.test(src)) return 0;
+  return readAsides(src).filter((a) => a.box && !a.box.checked).length;
+}
+
 /** The last line of a thread: its aside's, or its last reply's. */
 const endOf = (a) => Math.max(...a.lines, ...(a.replies ?? []).flatMap((r) => r.lines));
 

@@ -3,7 +3,7 @@
  *
  *   GET  /api/info             content root and name, reader's version: { label, url, release }, when its day starts, in minutes after midnight (`--day-starts`), and who's writing, `writer`, the first word of `git config user.name` (src/writer.js); `dev: true` with --dev
  *   GET  /api/dev              under `npm run dev` only, { boot, app }: this start of the server, and the app's own files' fingerprint (src/dev.js)
- *   GET  /api/tree             listable files, newest first, each with its date; today's date; and the folders today's file could be started in
+ *   GET  /api/tree             listable files, newest first, each with its date, and how many threads it has open, if any; today's date; and the folders today's file could be started in
  *   GET  /api/start-day?dir=   { from, to, mtime, css, body }: the folder's latest file, drawn whole and open, to clear its answers
  *   POST /api/start-day        { dir, from, mtime, edits } -> { path, from, mtime }: today's file, made from it with `edits` made
  *   GET  /api/copy?path=&today=&clear=   { from, to, mtime, date }: what a copy of it would be called, today's if `today` and it's dated; with `clear`, drawn whole and open as above, { css, body }
@@ -93,6 +93,7 @@ import { fileURLToPath } from 'node:url';
 import { createContent, DOC_EXTS, PathError } from './content.js';
 import { today } from './dates.js';
 import { render } from './render.js';
+import { openThreads, threadCounter } from './threads.js';
 import { extract, closesAt } from './page.js';
 import { slides, pages, isDeck, isSlides } from './slides.js';
 import { exportHtml } from './export.js';
@@ -298,6 +299,7 @@ const CONTENT_SANDBOX = { 'Content-Security-Policy': 'sandbox' };
 export function createServer({ root, allowHosts = [], reviewHosts = [], now = Date.now, dayStarts = 0, soundfont = {}, dev = false, restarts = false, writer }) {
   const content = createContent(root);
   const reviews = createReviews(content);
+  const threads = threadCounter(content);
   // Who's writing, by git, unless told (a test): asked now, not waited on.
   const writing = writer !== undefined ? Promise.resolve(String(writer ?? '')) : askWriter(content.root);
   // reader's own folder, for `$reader/…` in dev mode only, as it says where
@@ -438,7 +440,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
           ...(arrived.has(f.path) && { arrived: arrived.get(f.path) }),
           ...(liveText != null && { live: liveOf(liveText, at) }),
         }));
-        return sendJson(res, { files: listed, today: day, starts: content.startable(day, files) });
+        return sendJson(res, { files: threads(listed), today: day, starts: content.startable(day, files) });
       }
       if (route === '/api/start-day') {
         const { text, ...start } = content.startFrom(url.searchParams.get('dir') ?? '', today(now, dayStarts));
@@ -505,7 +507,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
         force: Boolean(body.force),
         explicit: Boolean(body.explicit),
       });
-      return sendJson(res, result);
+      return sendJson(res, { ...result, threads: openThreads(body.text) });
     }
     if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body.drawn);
     if (route === '/api/review-copy/close' && req.method === 'POST') {

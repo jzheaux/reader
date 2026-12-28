@@ -7,7 +7,7 @@ import { el, state, deck, dirty, readOnly, AUTOSAVE_DELAY } from './state.js';
 import { api } from './api.js';
 import { renderNow } from './render.js';
 import { loadDeck, showSlide, closeDeck } from './deck.js';
-import { loadTree } from './files.js';
+import { loadTree, drawTree } from './files.js';
 import { setSaveState, updateDirty, updateCounts, toast } from './status.js';
 
 let saveTimer = 0;
@@ -57,7 +57,7 @@ export async function doSave({ explicit, force }) {
       path: cur.path, text, baseMtime: state.mtime, explicit, force, worked,
     });
     if (state.current?.path !== cur.path) return;
-    saved(cur.path, text, out.mtime);
+    saved(cur.path, text, out);
   } catch (err) {
     if (err.status === 409) {
       state.worked ||= worked;
@@ -79,15 +79,19 @@ export async function doSave({ explicit, force }) {
   updateDirty();
 }
 
-/** Takes `text` as what's on disk at `mtime`. */
-function saved(path, text, mtime) {
+/** Takes `text` as what's on disk, by what the save said: its `mtime`, and how many `threads` it has open, for the list. */
+function saved(path, text, { mtime, threads = 0 }) {
   state.saved = text;
   state.mtime = mtime;
   retryDelay = 0;
   setConflict(false);
   setSaveState('saved', 'ok');
   const f = state.files.find((x) => x.path === path);
-  if (f) f.mtime = mtime;
+  if (!f) return;
+  f.mtime = mtime;
+  if ((f.threads ?? 0) === threads) return;
+  f.threads = threads;
+  drawTree();
 }
 
 /**
@@ -107,7 +111,7 @@ export function saveOnLeave() {
   }).then((res) => (res.ok ? res.json() : null)).catch(() => null);
   state.saving = state.saving.then(() => sent).then((out) => {
     if (!out || state.current?.path !== path) return;
-    saved(path, text, out.mtime);
+    saved(path, text, out);
     updateDirty();
   });
 }

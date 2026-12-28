@@ -15,6 +15,9 @@ each file's folder beside it.
 In place of the path, which it isn't in, it says what it found, as `“walk” · 3 files`, and its `×` clears the filter, back to the folder you were in.
 Open a file from what it found, and the `×` goes back to that file's folder instead.
 
+A file with threads still open, [asides with a box](asides.md) not yet ticked, says how many in a ring beside its name, and a folder how many are open in all its files, so a day's reviews say what's left to talk through.
+Asides without a box are notes, and aren't counted.
+
 `☰` (`⌘\`) shows and hides the list.
 In [Work](presenting.md#work), or on a narrow screen, it comes over the page, and pressing `☰` again, picking a file, or clicking away closes it, still in Work.
 
