@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { render } from '../../src/render.js';
 import { slides } from '../../src/slides.js';
 import { cleared } from './index.js';
@@ -242,4 +243,10 @@ test('cleared: a field emptied, a choice let go, a number taken out, a blank unw
   assert.equal(cleared('@ When: date:2026-11-10[]'), '@ When: date:2026-11-10[]');
   assert.equal(cleared('I am from a [@ place: Utah] and [@ a time].'), 'I am from a [@ place] and [@ a time].');
   assert.equal(cleared('No field here.'), 'No field here.');
+});
+
+test('a blank\'s line is whole pixels, and its rule a pixel off the line\'s edge, so each browser draws one to a line (gh-345)', () => {
+  const css = fs.readFileSync(new URL('./fields.css', import.meta.url), 'utf8');
+  assert.match(css, /--field-line: round\([\d.]+em, 1px\);/);
+  assert.match(css, /linear-gradient\(to top, transparent 1px, var\(--gm-field-rule\) 1px 3px, transparent 3px\)/);
 });
