@@ -257,7 +257,7 @@ function sameColumns(tokens, pairs, cutTables) {
     const { widths, least } = layout(tokens, tokens.indexOf(table));
     for (const piece of pieces) {
       piece.attrJoin('class', CUT_CLASS);
-      if (least) piece.attrSet('style', `min-width: ${least}em`);
+      piece.attrSet('style', `min-width: ${least}ch`);
       columns.set(piece, widths);
     }
   }
