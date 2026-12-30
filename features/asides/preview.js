@@ -548,6 +548,7 @@
   let form = null;
   let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element
   let made = 0;        // for the ids the `#` list's options go by
+  let letGo = null;    // stops keeping it above a keyboard on the screen
   function open(about, kept = {}) {
     close({ focus: false });
     const key = keyOf();
@@ -765,6 +766,7 @@
       if (dismissed >= 0 && hashAt()?.at !== dismissed) dismissed = -1;
       update();
       fit();
+      sight.keep();
     });
     text.addEventListener('click', update);
     form.addEventListener('keydown', (e) => {
@@ -842,7 +844,83 @@
     text.focus({ preventScroll: true });
     text.setSelectionRange(text.value.length, text.value.length);
     form.scrollIntoView?.({ block: 'nearest' });
+    const sight = inSight(form, text);
+    letGo = sight.stop;
     later();
+  }
+
+  /**
+   * Keeps the composer above a keyboard on the screen, which comes up after
+   * it's opened, over the page, and iOS doesn't scroll to what took the
+   * keyboard with `preventScroll`. It's scrolled to once the keyboard is up
+   * and still, and as it's typed in, not as the page is scrolled by hand.
+   */
+  const KEYBOARD = 150;   // pixels: any keyboard covers more, and a browser's own bars, which come and go, less
+  const STILL = 100;      // milliseconds without a change
+  function inSight(box, text) {
+    const root = document.documentElement;
+    let now = null;
+    let covered = 0;      // by the keyboard, when last scrolled for
+    let timer = 0;
+    const settled = () => {
+      timer = 0;
+      covered = now.covered;
+    };
+    const stop = Preview.showing((s) => {
+      now = { ...s, covered: s.covered > KEYBOARD ? Math.round(s.covered) : 0 };
+      if (!timer && now.covered <= covered) return void settled();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        settled();
+        keep();
+      }, STILL);
+    });
+    // Scrolled by hand before then, it's left where that takes it.
+    const byHand = () => {
+      if (!timer) return;
+      clearTimeout(timer);
+      settled();
+    };
+    for (const type of ['touchmove', 'wheel']) window.addEventListener(type, byHand, { passive: true });
+
+    function keep() {
+      if (!covered) return;
+      const GAP = 8;
+      const top = now.top + GAP;
+      const bottom = now.bottom - GAP;
+      const all = box.getBoundingClientRect();
+      const part = { top: all.top, bottom: Math.max(all.bottom, box.querySelector('.gm-compose-list').getBoundingClientRect().bottom) };
+      // Too tall for what's left: from the caret's line, as far as there's room for.
+      if (part.bottom - part.top > bottom - top) {
+        part.top = caretLine(text);
+        part.bottom = Math.min(part.bottom, part.top + bottom - top);
+      }
+      const by = part.bottom > bottom ? part.bottom - bottom : Math.min(part.top - top, 0);
+      if (!by) return;
+      // Near the page's end there may be too little under it to scroll by.
+      const short = by - (root.scrollHeight - root.clientHeight - window.scrollY);
+      if (short > 0) root.style.paddingBottom = `${Math.ceil((parseFloat(root.style.paddingBottom) || 0) + short)}px`;
+      window.scrollBy(0, by);
+    }
+    return {
+      keep,
+      stop() {
+        stop();
+        clearTimeout(timer);
+        for (const type of ['touchmove', 'wheel']) window.removeEventListener(type, byHand);
+        root.style.paddingBottom = '';
+      },
+    };
+  }
+  /** The top of the line the caret is on: as far down as a twin with only the text up to it is tall, less a line. */
+  function caretLine(text) {
+    const twin = text.cloneNode();
+    twin.value = text.value.slice(0, text.selectionEnd);
+    Object.assign(twin.style, { position: 'absolute', visibility: 'hidden', width: `${text.offsetWidth}px`, height: '0' });
+    text.after(twin);
+    const down = twin.scrollHeight;
+    twin.remove();
+    return text.getBoundingClientRect().top + Math.max(0, down - (parseFloat(getComputedStyle(text).lineHeight) || 24));
   }
 
   /** The aliases of the topics taken. */
@@ -918,6 +996,8 @@
   function close({ focus = true } = {}) {
     if (!form) return;
     const from = opened;
+    letGo?.();
+    letGo = null;
     form.remove();
     form = null;
     opened = null;
@@ -1073,6 +1153,8 @@
       return { about: { ...opened, el: null, cell: null, part: null }, text: form.querySelector('textarea').value, topics: r.topics, style: r.style };
     },
     restore(root, kept) {
+      letGo?.();
+      letGo = null;
       form = null;
       setUp();
       if (!kept || !can()) return;

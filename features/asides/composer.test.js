@@ -722,3 +722,80 @@ test('Delete and the pencil take 24 pixels square, in a control\'s ink, and are 
   const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
   assert.match(forced, /\.gm-compose-delete, \.gm-own-edit,[^{]*\{\s*border-color: ButtonText;\s*background: ButtonFace;\s*color: ButtonText;/);
 });
+
+/** The composer open on Alone, `box` tall at `y` in a frame 700 tall, and the app's word on what's on the screen. */
+async function phone({ y = 600, tall = 100 } = {}) {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  const by = [];
+  p.window.scrollBy = (x, d) => { by.push(d); y -= d; };
+  const root = p.document.documentElement;
+  Object.defineProperty(root, 'clientHeight', { value: 700 });
+  Object.defineProperty(root, 'scrollHeight', { get: () => 1000 + (parseFloat(root.style.paddingBottom) || 0) });
+  p.$('div.gm-composer').getBoundingClientRect = () => ({ top: y, bottom: y + tall });
+  p.$('div.gm-composer textarea').getBoundingClientRect = () => ({ top: y, bottom: y + tall - 30 });
+  const told = (covered, m = {}) => p.send({ type: 'showing', top: 0, bottom: 700 - covered, covered, ...m });
+  const still = () => new Promise((resolve) => setTimeout(resolve, 150));
+  return { ...p, by, root, told, still };
+}
+
+test('a keyboard coming up over the composer has the page scrolled to it, once it\'s still, and not again as the page is scrolled by hand', async () => {
+  const p = await phone();
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing'), [{ type: 'showing', on: true }], 'it asks what\'s on the screen');
+  p.told(0);
+  await p.still();
+  assert.deepEqual(p.by, [], 'nothing covers it');
+  p.told(60);
+  await p.still();
+  assert.deepEqual(p.by, [], 'nor does a browser\'s own bar');
+  p.told(200);
+  p.told(336);
+  assert.deepEqual(p.by, []);
+  await p.still();
+  assert.deepEqual(p.by, [700 - (700 - 336 - 8)], 'its end just over the keyboard');
+  p.told(336, { top: 90, bottom: 454 });
+  await p.still();
+  assert.equal(p.by.length, 1);
+  p.told(0);
+  p.told(336);
+  await p.still();
+  assert.equal(p.by.length, 1, 'up again, with it in sight already');
+});
+
+test('a page scrolled by hand as the keyboard comes up is left there, till something\'s typed', async () => {
+  const p = await phone();
+  p.told(336);
+  p.window.dispatchEvent(new p.window.Event('touchmove'));
+  await p.still();
+  assert.deepEqual(p.by, []);
+  p.type('More');
+  assert.equal(p.by.length, 1);
+});
+
+test('at the page\'s end there\'s room made to scroll by, gone once the composer is, which then asks no more', async () => {
+  const p = await phone();
+  p.told(336);
+  await p.still();
+  assert.equal(p.root.style.paddingBottom, '44px', '344 to go, and 300 there');
+  p.key('Escape');
+  assert.equal(p.root.style.paddingBottom, '');
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing').at(-1), { type: 'showing', on: false });
+});
+
+test('a composer taller than what the keyboard leaves is scrolled to the caret\'s line', async () => {
+  const p = await phone({ y: 100, tall: 900 });
+  // The text to the caret 830 tall, its last line 24 of them.
+  const { scrollHeight } = Object.getOwnPropertyDescriptors(p.window.Element.prototype);
+  Object.defineProperty(p.window.Element.prototype, 'scrollHeight', { get: () => 830, configurable: true });
+  p.$('div.gm-composer textarea').style.lineHeight = '24px';
+  p.told(336);
+  await p.still();
+  if (scrollHeight) Object.defineProperty(p.window.Element.prototype, 'scrollHeight', scrollHeight);
+  assert.deepEqual(p.by, [1000 - (700 - 336 - 8)], 'its line at 906, and Write under it');
+  assert.equal(p.$$('div.gm-composer textarea').length, 1);
+});
+
+test('what\'s typed in the composer is 16 pixels or more on a touch screen, and as it was with a mouse', () => {
+  const css = fs.readFileSync(new URL('./asides.css', import.meta.url), 'utf8');
+  assert.match(css, /@media screen and \(hover: none\) \{\n {2}\.gm-composer textarea \{ font-size: max\(16px, 1em\); \}\n\}/);
+});
