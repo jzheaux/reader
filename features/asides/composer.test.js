@@ -644,9 +644,46 @@ test('what takes a press of its own in an aside keeps it: its chevron, its check
   assert.ok(await p.press('~# [ ] Alone', 'summary', { clientX: 120 }));
 });
 
+test('each of your own has a pencil: an aside\'s before its thread\'s Reply, a reply\'s after its last word', () => {
+  const p = threads();
+  const asides = p.$$('.gm-aside-cell.gm-is-own');
+  assert.ok(asides.length);
+  for (const cell of asides) assert.ok(cell.querySelector(':scope > .gm-own-edit + .gm-reply-add'), cell.textContent);
+  const replies = p.$$('.gm-reply.gm-is-own');
+  assert.ok(replies.length);
+  for (const r of replies) assert.ok(r.querySelector('p').lastChild === r.querySelector('.gm-own-edit'), r.textContent);
+  assert.equal(p.$$('.gm-own-edit').length, asides.length + replies.length, 'and no one else\'s has');
+});
+
+test('a reply\'s pencil goes with its last words, in a list or a quote, and before code; on a slide there\'s none', () => {
+  const md = `---
+reviewer #: Josh
+reviewer m: Maria
+---
+
+One line.
+~m [ ] Like what?
+~~# Two things:
+~~# - the lane
+~~# - the dog
+~~m And?
+~~# A quote:
+~~# > of the lane
+~~m And?
+~~# Try this:
+~~# \`\`\`
+~~# lane.length
+~~# \`\`\`
+`;
+  const p = page(md);
+  assert.deepEqual(p.$$('.gm-own-edit').map((b) => `${b.parentElement.tagName} ${b.parentElement.textContent.trim()}`), ['LI the dog', 'P of the lane', 'P JoshTry this:']);
+  p.show(md, { deck: true });
+  assert.equal(p.$('.gm-own-edit'), null);
+});
+
 test('from the keyboard, each of your own has a button that opens it, named for a screen reader', async () => {
   const p = threads();
-  assert.deepEqual(p.$$('.gm-own-edit').map((b) => b.getAttribute('aria-label')), ['Edit your aside', 'Edit your reply', 'Edit your reply', 'Edit your aside', 'Edit your reply']);
+  assert.deepEqual(p.$$('.gm-own-edit').map((b) => b.getAttribute('aria-label')), ['Edit your reply', 'Edit your aside', 'Edit your reply', 'Edit your reply', 'Edit your aside'], 'in the order they show: an aside\'s at its thread\'s end');
   p.click(p.part('~# [ ] Alone').querySelector(':scope > .gm-own-edit'));
   for (let i = 0; i < 5; i++) await settle();
   const form = p.$('div.gm-composer');
@@ -681,6 +718,7 @@ test('a page that gives no way to change an aside opens none, as one written for
 test('Delete and the pencil take 24 pixels square, in a control\'s ink, and are drawn in the system\'s colours', () => {
   const css = fs.readFileSync(new URL('./asides.css', import.meta.url), 'utf8');
   assert.match(css, /\.gm-compose-delete,\n\.gm-own-edit \{[^}]*width: 24px;\n {2}height: 24px;[^}]*color: var\(--gm-control-ink\);/);
+  assert.doesNotMatch(css, /\.gm-own-edit[^{]*\{[^}]*opacity/, 'and the pencil always shows');
   const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
   assert.match(forced, /\.gm-compose-delete, \.gm-own-edit,[^{]*\{\s*border-color: ButtonText;\s*background: ButtonFace;\s*color: ButtonText;/);
 });

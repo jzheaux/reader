@@ -376,10 +376,10 @@
 .gm-is-own { position: relative; }
 .gm-is-own, .gm-is-own > .gm-thread > summary { cursor: text; }
 .gm-is-own > .gm-thread > summary::before { cursor: pointer; }
-.gm-is-own .gm-reply:not(.gm-is-own), .gm-is-own .gm-reply-add { cursor: auto; }
+.gm-is-own .gm-reply:not(.gm-is-own) { cursor: auto; }
 /* Delete: a bin in a control's ink, 3:1, with no border, at the other end
  * from Write, 24 pixels square to press. The one that opens an aside of your
- * own is the same, a pencil, seen only with the keyboard on it. */
+ * own is the same, a pencil. */
 .gm-compose-delete,
 .gm-own-edit {
   box-sizing: border-box;
@@ -396,10 +396,20 @@
   cursor: pointer;
 }
 .gm-compose-delete { margin-left: auto; }
-.gm-compose-delete:hover { color: var(--gm-ink); }
+.gm-compose-delete:hover, .gm-own-edit:hover { color: var(--gm-ink); }
 .gm-compose-delete svg, .gm-own-edit svg { display: block; }
-.gm-own-edit { position: absolute; z-index: 1; top: 0; right: 0; background: var(--gm-paper); }
-.gm-own-edit:not(:focus-visible) { opacity: 0; pointer-events: none; }
+/* An aside's is in the row its thread's Reply has at the end, left of it,
+ * making it no taller, and away while that is, as a reply's written there.
+ * Its mark is lifted level with the arrow, which sits high in its line. */
+.gm-aside-cell > .gm-own-edit { position: absolute; right: calc(24px + var(--gm-space-3)); bottom: 0; padding-bottom: var(--gm-space-2); }
+.gm-own-edit:has(~ .gm-reply-add[hidden]) { display: none; }
+/* A reply's comes after its last word, no taller than its line, though it
+ * takes a press as tall as it's wide, reaching past the line. */
+.gm-reply .gm-own-edit { position: relative; height: 14px; vertical-align: -2px; }
+.gm-reply .gm-own-edit::before { content: ""; position: absolute; inset: 50% 0 auto; height: 24px; translate: 0 -50%; }
+/* Its ring is within that, as high as the line, so it's over no words either. */
+.gm-reply .gm-own-edit:focus-visible { outline: none; }
+.gm-reply .gm-own-edit:focus-visible::after { content: ""; position: absolute; inset: -3px 0; border-radius: 4px; outline: 2px solid var(--gm-accent); outline-offset: -2px; }
 /* A thread's Reply: ↩, no border, at the thread's right end, its name
  * "Reply" said and shown on hover (preview.js); the mark in a control's
  * ink, 3:1, and 24 pixels square to press. */

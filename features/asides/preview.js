@@ -930,7 +930,7 @@
     later();
     if (!focus) return;
     // The keyboard goes back to what opened it.
-    const back = from?.own ? from.part.querySelector(':scope > .gm-own-edit') : from?.reply ? reply : add;
+    const back = from?.own ? pencilOf(from.part) : from?.reply ? reply : add;
     if (back?.isConnected) back.focus({ preventScroll: true });
   }
 
@@ -1008,11 +1008,24 @@
     e.preventDefault();
     again(part);
   });
-  // For the keyboard and a screen reader, each has a button that opens it,
-  // out of sight till the keyboard's on it.
+  /** The pencil on `part`, an aside or a reply: an aside's is its own, not one of its replies'. */
+  const pencilOf = (part) => part.querySelector(part.matches('.gm-reply') ? '.gm-own-edit' : ':scope > .gm-own-edit');
+  /**
+   * Where a reply's last words are: its last paragraph, or the last item of
+   * a list it ends with. After code or a table at its end, a pencil would
+   * take a line of its own, so it goes with the paragraph before.
+   */
+  function lastWords(reply) {
+    let at = reply;
+    while (at.lastElementChild?.matches('p, ul, ol, li, blockquote')) at = at.lastElementChild;
+    return at.matches('p, li') ? at : [...reply.querySelectorAll('p')].at(-1) ?? reply;
+  }
+  // Each has a pencil that opens it, which says whose it is, too: an
+  // aside's beside its thread's Reply, where there are no words, and a
+  // reply's, which has no Reply of its own, after its last word.
   function edits() {
     for (const part of document.querySelectorAll('.gm-aside-cell[data-thread], .gm-reply[data-reply]')) {
-      const has = part.querySelector(':scope > .gm-own-edit');
+      const has = pencilOf(part);
       const own = Boolean(composing.own) && can() && isOwn(part);
       part.classList.toggle('gm-is-own', own);
       if (!own) {
@@ -1020,13 +1033,16 @@
         continue;
       }
       if (has) continue;
+      const reply = part.matches('.gm-reply');
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'gm-own-edit';
-      b.setAttribute('aria-label', part.matches('.gm-reply') ? 'Edit your reply' : 'Edit your aside');
+      b.title = reply ? 'Edit your reply' : 'Edit your aside';
+      b.setAttribute('aria-label', b.title);
       b.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 20l1-5L16 4l4 4L9 19z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       b.addEventListener('click', () => again(part));
-      part.prepend(b);
+      if (reply) lastWords(part).append(b);
+      else part.insertBefore(b, part.querySelector(':scope > .gm-reply-add'));
     }
   }
 
