@@ -26,7 +26,7 @@
   --ok: #006b5f;
   --warn: #9d3106;
   --on-warn: #fff;
-  --amber: #975800;  /* how many threads are open, in the list: the document's (src/columns.css), as on a reviewer's chip */
+  --amber: #975800;  /* how many threads are waiting on you, in the list: the document's (src/columns.css), as on a reviewer's chip */
   --news: #a87000;   /* a review in, not yet opened: a dot, 3:1 on the list's grounds */
   color-scheme: light;
   --paper: #fff;

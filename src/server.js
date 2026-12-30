@@ -3,13 +3,13 @@
  *
  *   GET  /api/info             content root and name, reader's version: { label, url, release }, when its day starts, in minutes after midnight (`--day-starts`), and who's writing, `writer`, the first word of `git config user.name` (src/writer.js); `dev: true` with --dev
  *   GET  /api/dev              under `npm run dev` only, { boot, app }: this start of the server, and the app's own files' fingerprint (src/dev.js)
- *   GET  /api/tree             listable files, newest first, each with its date, and how many threads it has open, if any; today's date; and the folders today's file could be started in
+ *   GET  /api/tree             listable files, newest first, each with its date, and, if it has any threads open, `threads`: { waiting, open }, how many wait on who's writing (theirs, with a last reply that isn't) and how many are open in all, once git has said who that is; today's date; and the folders today's file could be started in
  *   GET  /api/start-day?dir=   { from, to, mtime, css, body }: the folder's latest file, drawn whole and open, to clear its answers
  *   POST /api/start-day        { dir, from, mtime, edits } -> { path, from, mtime }: today's file, made from it with `edits` made
  *   GET  /api/copy?path=&today=&clear=   { from, to, mtime, date }: what a copy of it would be called, today's if `today` and it's dated; with `clear`, drawn whole and open as above, { css, body }
  *   POST /api/copy             { path, mtime, edits, today? } -> { path, from, mtime }: and made, with `edits` made
  *   GET  /api/file?path=       { text, mtime }
- *   PUT  /api/file             { path, text, baseMtime, force?, explicit?, worked? }
+ *   PUT  /api/file             { path, text, baseMtime, force?, explicit?, worked? } -> { path, mtime, threads }, `threads` as in the tree
  *   POST /api/new              { name? }
  *   POST /api/branch           { from, to } -> a copy of a document, as another version
  *   POST /api/promote          { path, base } -> { path, moved: [{ from, to }] }
@@ -299,9 +299,12 @@ const CONTENT_SANDBOX = { 'Content-Security-Policy': 'sandbox' };
 export function createServer({ root, allowHosts = [], reviewHosts = [], now = Date.now, dayStarts = 0, soundfont = {}, dev = false, restarts = false, writer }) {
   const content = createContent(root);
   const reviews = createReviews(content);
-  const threads = threadCounter(content);
   // Who's writing, by git, unless told (a test): asked now, not waited on.
   const writing = writer !== undefined ? Promise.resolve(String(writer ?? '')) : askWriter(content.root);
+  // The list doesn't wait on git either: until it's said who that is, no
+  // threads are counted. The app asks for the list after /api/info, which waits.
+  let threads = (files) => files;
+  writing.then((me) => { threads = threadCounter(content, me); });
   // reader's own folder, for `$reader/…` in dev mode only, as it says where
   // reader is installed; read, never written.
   const source = dev ? createContent(path.resolve(HERE, '..')) : null;
@@ -507,7 +510,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
         force: Boolean(body.force),
         explicit: Boolean(body.explicit),
       });
-      return sendJson(res, { ...result, threads: openThreads(body.text) });
+      return sendJson(res, { ...result, threads: openThreads(body.text, await writing) });
     }
     if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body.drawn);
     if (route === '/api/review-copy/close' && req.method === 'POST') {

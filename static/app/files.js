@@ -214,12 +214,14 @@ function arrived(b, files) {
   besideName(b, mark);
 }
 
-/** How many threads are open in `files`, beside a row's name (gh-255); nothing when none is. */
+/** How many threads in `files` are waiting on you, beside a row's name (gh-255), and, to the pointer and a screen reader, how many are open in all; nothing when none is waiting. */
 function threadsIn(b, files) {
-  const n = files.reduce((sum, f) => sum + (f.threads ?? 0), 0);
+  const all = (which) => files.reduce((sum, f) => sum + (f.threads?.[which] ?? 0), 0);
+  const n = all('waiting');
   if (!n) return;
-  const mark = Object.assign(document.createElement('span'), { className: 'threads', textContent: n, title: count(n, 'open thread') });
-  mark.append(Object.assign(document.createElement('span'), { className: 'vh', textContent: n === 1 ? ' open thread' : ' open threads' }));
+  const rest = ` waiting on you, ${all('open')} open in all`;
+  const mark = Object.assign(document.createElement('span'), { className: 'threads', textContent: n, title: `${n}${rest}` });
+  mark.append(Object.assign(document.createElement('span'), { className: 'vh', textContent: rest }));
   besideName(b, mark);
 }
 

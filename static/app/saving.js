@@ -79,8 +79,8 @@ export async function doSave({ explicit, force }) {
   updateDirty();
 }
 
-/** Takes `text` as what's on disk, by what the save said: its `mtime`, and how many `threads` it has open, for the list. */
-function saved(path, text, { mtime, threads = 0 }) {
+/** Takes `text` as what's on disk, by what the save said: its `mtime`, and its `threads`, how many wait on you and how many are open, for the list. */
+function saved(path, text, { mtime, threads }) {
   state.saved = text;
   state.mtime = mtime;
   retryDelay = 0;
@@ -89,7 +89,7 @@ function saved(path, text, { mtime, threads = 0 }) {
   const f = state.files.find((x) => x.path === path);
   if (!f) return;
   f.mtime = mtime;
-  if ((f.threads ?? 0) === threads) return;
+  if (['waiting', 'open'].every((k) => (f.threads?.[k] ?? 0) === (threads?.[k] ?? 0))) return;
   f.threads = threads;
   drawTree();
 }

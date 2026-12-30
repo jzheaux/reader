@@ -179,7 +179,7 @@ test("a review's dot, on a file's row, reads at 3:1 on the list, its row and the
   }
 });
 
-test("a file's open threads are counted in the document's amber, which stands out from every row at 3:1, its number reading on it", () => {
+test("a file's threads waiting on you are counted in the document's amber, which stands out from every row at 3:1, its number reading on it", () => {
   const [, ground, ink] = block(style, '.threads {').match(/background: var\(--([\w-]+)\); color: var\(--([\w-]+)\)/);
   for (const [theme, t, d, least] of [
     ['light', light, doc.light, 4.5], ['dark', dark, doc.dark, 4.5],

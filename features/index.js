@@ -54,9 +54,11 @@
  *   `location` as a lazy script is: served with every module it imports,
  *   at its place in reader (`/features/source.js`), as the asides' writer
  *   is for their composer (gh-320).
- * - `threads`: `(text) => number`, how many conversations in a file, as
- *   written, are still open, which the file list shows beside its name
- *   (src/threads.js): asides' threads whose box isn't ticked.
+ * - `threads`: `(text, me) => { waiting, open }`, how many conversations in
+ *   a file, as written, are still open, and how many of those are waiting on
+ *   `me`, the first name of who's writing, which the file list shows beside
+ *   its name (src/threads.js): asides' threads whose box isn't ticked, and
+ *   those `me` opened that someone else replied to last.
  * - `review`: what a review copy (#68, src/review.js) takes of the feature
  *   that writes a reviewer's notes, asides: `{ key, declare, check, apply,
  *   merge, sentLine, textRefused, Refused, added, insert, read, count, extent }`

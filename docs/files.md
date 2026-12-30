@@ -15,7 +15,11 @@ each file's folder beside it.
 In place of the path, which it isn't in, it says what it found, as `“walk” · 3 files`, and its `×` clears the filter, back to the folder you were in.
 Open a file from what it found, and the `×` goes back to that file's folder instead.
 
-A file with threads still open, [asides with a box](asides.md) not yet ticked, says how many in a yellow badge beside its name, and a folder how many are open in all its files, so a day's reviews say what's left to talk through.
+A file with threads waiting on you says how many in a yellow badge beside its name, and a folder how many are in all its files, so a day's reviews say where you're next to speak.
+A thread is an [aside with a box](asides.md), open until it's ticked, and it's waiting on you when you opened it and the last reply in it isn't yours.
+Yours are the ones [you could change from the page](asides.md#writing-one-from-the-page): under your first name, as git knows you, where the front matter declares it, and otherwise plain `~ [ ]`.
+Point at the number, and it also says how many threads are open in all, anyone's: `2 waiting on you, 5 open in all`.
+With none waiting on you there's no badge, whatever else is open.
 Asides without a box are notes, and aren't counted.
 
 `☰` (`⌘\`) shows and hides the list.

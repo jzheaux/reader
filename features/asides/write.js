@@ -164,13 +164,18 @@ export function readAsides(src) {
 }
 
 /**
- * How many threads in `src` are open: asides with a box still to be ticked
- * (gh-199). One without a box is a note, and never counts.
+ * How many threads in `src` are `open`: asides with a box still to be ticked
+ * (gh-199). One without a box is a note, and never counts. And how many of
+ * those are `waiting` on `me`, a writer's first name: opened in their voice,
+ * as the page tells whose an aside is, with a last reply that's not in it.
  */
-export function openThreads(src) {
+export function openThreads(src, me = '') {
   // Most files have none, and are only looked through, not parsed.
-  if (!/^[ \t]*~[^\n]*\[ \]/m.test(src)) return 0;
-  return readAsides(src).filter((a) => a.box && !a.box.checked).length;
+  if (!/^[ \t]*~[^\n]*\[ \]/m.test(src)) return { waiting: 0, open: 0 };
+  const open = readAsides(src).filter((a) => a.box && !a.box.checked);
+  const alias = open.length ? voiceIn(src, me) : '';
+  const waiting = open.filter((a) => a.replies?.length && inVoice(a, alias) && !inVoice(a.replies.at(-1), alias));
+  return { waiting: waiting.length, open: open.length };
 }
 
 /** The last line of a thread: its aside's, or its last reply's. */
@@ -325,6 +330,12 @@ export function partsOf(src) {
   const drawn = new Set(read.lines);
   const rest = lines.map((_, i) => i).filter((i) => !taken.has(i) && (drawn.has(i) || lines[i].trim()));
   return { lines, parts, rest, source: read.source };
+}
+
+/** The alias `me`, a writer's first name, writes under in `src`: the reviewer it declares by that name, as the page finds them (`voice`, preview.js), or '' for the writer's own voice, `~`. */
+function voiceIn(src, me) {
+  const name = String(me ?? '').trim().toLowerCase();
+  return (name && keyIn(src).reviewers.find((r) => r.name.trim().toLowerCase() === name)?.alias) || '';
 }
 
 /** Whether an aside or a reply is in `alias`'s voice: a reviewer's, or, with '', the writer's own, `~`. */
