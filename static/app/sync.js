@@ -6,7 +6,8 @@
  * the editor's text, wrapped the same way, gives each line's top. Whichever
  * side was last touched leads and the other follows, easing toward where it's
  * sent so that a scroll slowing to a stop doesn't stutter. The follower's own
- * scrolling isn't sent back.
+ * scrolling isn't sent back. And on a touch screen, whose keyboard leaves the
+ * editor less room, the caret's row stays in view.
  */
 
 import { el, state, deck } from './state.js';
@@ -159,6 +160,40 @@ export function lead() {
   stopEasing();
 }
 
+/** Where the caret's row is in the editor, `{ top, bottom }`: in a line that wraps, the row of it the caret is in. */
+function caretRow() {
+  const t = el.editor;
+  const m = measure();
+  const caret = t.selectionDirection === 'backward' ? t.selectionStart : t.selectionEnd;
+  const before = t.value.slice(0, caret).split('\n');
+  const n = before.length - 1;
+  const line = mirror.children[n];
+  const rows = Math.max(1, Math.round(line.offsetHeight / parseFloat(getComputedStyle(t).lineHeight)));
+  const row = (m[n + 1] - m[n]) / rows;
+  // By the letter after it, or at the line's end the one before: a place between letters may have no box.
+  const range = document.createRange();
+  const at = Math.min(before[n].length, line.firstChild.length - 1);
+  range.setStart(line.firstChild, at);
+  range.setEnd(line.firstChild, at + 1);
+  const box = line.getBoundingClientRect();
+  const letter = range.getBoundingClientRect();
+  const down = Math.max(0, Math.min(rows - 1, Math.floor((letter.top + letter.height / 2 - box.top) / (box.height / rows))));
+  const top = m[n] + down * row;
+  return { top, bottom: top + row };
+}
+
+/** The editor was `was` pixels tall, and is less: its caret, if it was in view, still is. */
+function keepCaret(was) {
+  const t = el.editor;
+  if (document.activeElement !== t || !shown() || !window.matchMedia('(any-pointer: coarse)').matches) return;
+  const { top, bottom } = caretRow();
+  if (bottom <= t.scrollTop || top >= t.scrollTop + was) return;   // scrolled away from
+  const GAP = 6;
+  if (bottom + GAP <= t.scrollTop + t.clientHeight) return;
+  stopEasing();
+  t.scrollTop = Math.min(top, bottom + GAP - t.clientHeight);
+}
+
 export function wireSync() {
   for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
     el.editor.addEventListener(type, lead, { passive: true });
@@ -168,8 +203,12 @@ export function wireSync() {
   }, { passive: true });
   // Its width changes how lines wrap; coming back from work mode, it catches
   // up with where the page was read to.
+  let size = {};
   new ResizeObserver(() => {
     tops = null;
+    const was = size;
+    size = { wide: el.editor.clientWidth, tall: el.editor.clientHeight };
+    if (size.wide === was.wide && size.tall < was.tall) keepCaret(was.tall);
     if (waiting != null && shown()) follow(waiting, { now: true });
   }).observe(el.editor);
   document.fonts?.ready.then(() => { tops = null; });

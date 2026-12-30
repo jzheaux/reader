@@ -1,8 +1,8 @@
 /**
  * What part of the preview is on the screen, for the page in it to keep
- * what's being written in sight. A keyboard on the screen covers the page
- * without making the window any smaller, and only the window's own
- * visualViewport says so: a frame's is always the whole of the frame. So the
+ * what's being written in sight. A keyboard on the screen makes the window
+ * shorter, or covers it as it is, and the window's own visualViewport says
+ * either: a frame's is always the whole of the frame. So the
  * frame asks (`Preview.showing`), and is told at once and on each change,
  * till it says it's done.
  */
@@ -16,8 +16,8 @@ function say() {
     type: 'showing',
     top: Math.max(0, v.offsetTop - top),
     bottom: Math.min(height, v.offsetTop + v.height - top),
-    // Zoomed in by hand shows less of the window too, but nothing covers it.
-    covered: document.documentElement.clientHeight - v.height * v.scale,
+    // As if not zoomed: zoomed in by hand, less shows too, but no keyboard has come.
+    tall: v.height * v.scale,
   });
 }
 

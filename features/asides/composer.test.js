@@ -724,19 +724,23 @@ test('Delete and the pencil take 24 pixels square, in a control\'s ink, and are 
 });
 
 /** The composer open on Alone, `box` tall at `y` in a frame 700 tall, and the app's word on what's on the screen. */
-async function phone({ y = 600, tall = 100 } = {}) {
+async function phone({ y = 600, tall = 100, touch = true } = {}) {
   const p = threads();
+  p.window.matchMedia = (q) => ({ matches: touch && q === '(any-pointer: coarse)' });
   await p.press('~# [ ] Alone');
   const by = [];
   p.window.scrollBy = (x, d) => { by.push(d); y -= d; };
   const root = p.document.documentElement;
-  Object.defineProperty(root, 'clientHeight', { value: 700 });
+  let high = 700;
+  Object.defineProperty(root, 'clientHeight', { get: () => high });
   Object.defineProperty(root, 'scrollHeight', { get: () => 1000 + (parseFloat(root.style.paddingBottom) || 0) });
   p.$('div.gm-composer').getBoundingClientRect = () => ({ top: y, bottom: y + tall });
   p.$('div.gm-composer textarea').getBoundingClientRect = () => ({ top: y, bottom: y + tall - 30 });
-  const told = (covered, m = {}) => p.send({ type: 'showing', top: 0, bottom: 700 - covered, covered, ...m });
+  const told = (covered, m = {}) => p.send({ type: 'showing', top: 0, bottom: 700 - covered, tall: 772 - covered, ...m });
+  /** The window made shorter by `less`, not covered. */
+  const shrunk = (less) => { high = 700 - less; told(less); };
   const still = () => new Promise((resolve) => setTimeout(resolve, 150));
-  return { ...p, by, root, told, still };
+  return { ...p, by, root, told, shrunk, still };
 }
 
 test('a keyboard coming up over the composer has the page scrolled to it, once it\'s still, and not again as the page is scrolled by hand', async () => {
@@ -760,6 +764,32 @@ test('a keyboard coming up over the composer has the page scrolled to it, once i
   p.told(336);
   await p.still();
   assert.equal(p.by.length, 1, 'up again, with it in sight already');
+});
+
+test('a window made shorter by its keyboard is scrolled the same, as it\'s typed in too, and not as it grows back', async () => {
+  const p = await phone();
+  p.told(0);
+  await p.still();
+  p.shrunk(336);
+  await p.still();
+  assert.deepEqual(p.by.splice(0), [344]);
+  const form = p.$('div.gm-composer');
+  form.getBoundingClientRect = () => ({ top: 256, bottom: 380 });
+  p.type('More,\nand more');
+  assert.deepEqual(p.by.splice(0), [24], 'a row more');
+  form.getBoundingClientRect = () => ({ top: -60, bottom: 40 });
+  p.shrunk(0);
+  await p.still();
+  assert.deepEqual(p.by, [], 'grown back, left where it is');
+});
+
+test('without a touch screen, a window made shorter leaves the page as it is', async () => {
+  const p = await phone({ touch: false });
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing'), []);
+  p.shrunk(336);
+  await p.still();
+  p.type('More');
+  assert.deepEqual(p.by, []);
 });
 
 test('a page scrolled by hand as the keyboard comes up is left there, till something\'s typed', async () => {

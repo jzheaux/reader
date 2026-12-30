@@ -548,7 +548,7 @@
   let form = null;
   let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element
   let made = 0;        // for the ids the `#` list's options go by
-  let letGo = null;    // stops keeping it above a keyboard on the screen
+  let letGo = null;    // stops keeping it in sight of a keyboard on the screen
   function open(about, kept = {}) {
     close({ focus: false });
     const key = keyOf();
@@ -850,25 +850,32 @@
   }
 
   /**
-   * Keeps the composer above a keyboard on the screen, which comes up after
-   * it's opened, over the page, and iOS doesn't scroll to what took the
-   * keyboard with `preventScroll`. It's scrolled to once the keyboard is up
-   * and still, and as it's typed in, not as the page is scrolled by hand.
+   * Keeps the composer in sight of a touch screen's keyboard, which comes up
+   * after it's opened. Some browsers make the window shorter for it, and some
+   * leave it as it is, the page covered; either way less of the page shows,
+   * and nothing scrolls to what took the keyboard with `preventScroll`. It's
+   * scrolled to once that's less by a keyboard, and still, and as it's typed
+   * in; not as more shows again, nor as the page is scrolled by hand.
    */
-  const KEYBOARD = 150;   // pixels: any keyboard covers more, and a browser's own bars, which come and go, less
+  const KEYBOARD = 150;   // pixels: any keyboard takes more, and a browser's own bars, which come and go, less
   const STILL = 100;      // milliseconds without a change
+  const touch = () => window.matchMedia('(any-pointer: coarse)').matches;
   function inSight(box, text) {
+    if (!touch()) return { keep() {}, stop() {} };
     const root = document.documentElement;
     let now = null;
-    let covered = 0;      // by the keyboard, when last scrolled for
+    let tall = Infinity;  // what showed, when last scrolled for, or more since
     let timer = 0;
     const settled = () => {
       timer = 0;
-      covered = now.covered;
+      tall = now.tall;
     };
     const stop = Preview.showing((s) => {
-      now = { ...s, covered: s.covered > KEYBOARD ? Math.round(s.covered) : 0 };
-      if (!timer && now.covered <= covered) return void settled();
+      now = s;
+      if (!timer && tall - s.tall < KEYBOARD) {
+        tall = Math.max(tall, s.tall);
+        return;
+      }
       clearTimeout(timer);
       timer = setTimeout(() => {
         settled();
@@ -884,7 +891,7 @@
     for (const type of ['touchmove', 'wheel']) window.addEventListener(type, byHand, { passive: true });
 
     function keep() {
-      if (!covered) return;
+      if (!now) return;
       const GAP = 8;
       const top = now.top + GAP;
       const bottom = now.bottom - GAP;
@@ -895,8 +902,8 @@
         part.top = caretLine(text);
         part.bottom = Math.min(part.bottom, part.top + bottom - top);
       }
-      const by = part.bottom > bottom ? part.bottom - bottom : Math.min(part.top - top, 0);
-      if (!by) return;
+      if (part.bottom <= now.bottom && part.top >= now.top) return;
+      const by = part.bottom > bottom ? part.bottom - bottom : part.top - top;
       // Near the page's end there may be too little under it to scroll by.
       const short = by - (root.scrollHeight - root.clientHeight - window.scrollY);
       if (short > 0) root.style.paddingBottom = `${Math.ceil((parseFloat(root.style.paddingBottom) || 0) + short)}px`;

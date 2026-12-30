@@ -329,6 +329,8 @@ const STYLE = `
 .rv-send:focus-visible, .rv-who:focus-visible { outline: 2px solid var(--gm-accent, Highlight); outline-offset: 2px; }
 @media (forced-colors: active) { .rv-send, .rv-who { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
 @media print { .rv-bar { display: none; } }
+/* On a phone, the composer's kept just above the keyboard (gh-344), where the bar would sit over it. */
+@media (hover: none) { :root:has(.gm-composer) .rv-bar { visibility: hidden; } }
 /* What it's about, in a frame beside it: the page keeps the rest of the window. */
 .rv-beside { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: var(--rv-beside, 50vw); display: none; flex-direction: column; background: var(--gm-paper, Canvas); border-left: 1px solid var(--gm-rule, GrayText); }
 .rv-beside-on .rv-beside { display: flex; }

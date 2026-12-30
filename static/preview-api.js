@@ -103,12 +103,13 @@
  *     script of the page's to hear.
  *
  *   Preview.showing(hear)
- *     Calls `hear({ top, bottom, covered })` with the part of the page
- *     that's on the screen, from the top of the window or the frame, and how
- *     much of the screen is `covered`, as by its keyboard: soon, and each
- *     time it changes, till the function it returns is called. A page of its
- *     own reads its visualViewport; a frame's is the whole frame whatever
- *     covers it, so there the app says (static/app/showing.js).
+ *     Calls `hear({ top, bottom, tall })` with the part of the page that's
+ *     on the screen, from the top of the window or the frame, and how tall
+ *     the part of the whole window that shows is, were it not zoomed: less
+ *     when a keyboard covers it, or makes it shorter. It's called soon, and
+ *     each time that changes, till the function it returns is called. A
+ *     page of its own reads its visualViewport; a frame's is the whole frame
+ *     whatever covers it, so there the app says (static/app/showing.js).
  *
  *   Preview.source, Preview.writer
  *     The file as the app's editor holds it, set by each render, for what
@@ -334,7 +335,7 @@
       }
       const v = window.visualViewport;
       if (!v) return () => {};
-      const say = () => hear({ top: v.offsetTop, bottom: v.offsetTop + v.height, covered: document.documentElement.clientHeight - v.height * v.scale });
+      const say = () => hear({ top: v.offsetTop, bottom: v.offsetTop + v.height, tall: v.height * v.scale });
       v.addEventListener('resize', say);
       v.addEventListener('scroll', say);
       say();
