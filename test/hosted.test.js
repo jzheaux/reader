@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { render } from 'reader/render';
 import { createContent, createReviews, merge, progressOf, shortHash, stateOf } from 'reader/review';
 
 const dirs = [];
@@ -114,6 +115,11 @@ test('a page is open until its open-until, read-only until its live-until, then 
   assert.equal(at(2027, 1, 1), 'closed');
   assert.equal(stateOf(ONE.replace(/open-until.*\n/, ''), { now: new Date(2027, 0, 31).getTime() }).state, 'open');
   assert.deepEqual(stateOf(ONE.replace('mode: commenting, filling\n', '')).state, null);
+  // Written twice, it's the first, as the page says.
+  const twice = ONE.replace(/open-until.*\n/, 'open-until: 2027-01-24\nopen-until: 2099-01-01\n');
+  const now = new Date(2027, 0, 25).getTime();
+  assert.deepEqual([stateOf(twice, { now }).state, stateOf(twice, { now }).openUntil], ['read-only', '2027-01-24']);
+  assert.match(render(twice, { now }).body, /No Longer Editable/);
   const f = folder(ONE, 'story.ana.md');
   const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
   await assert.rejects(s.write('k', 'Hello.', 'Late.', { now: new Date(2027, 0, 25).getTime() }), /closed for asides/);
