@@ -280,7 +280,7 @@ test('importing the saved copy puts only Maria\'s asides into the branch, under 
   fs.writeFileSync(file, before.replace('The dog ran down the lane.', 'It rained.\n\nThe dog ran down the lane.').replace('The end.', 'The very end.'));
   const out = r.importCopy(saved);
   assert.equal(out.path, 'story.draft.md');
-  assert.equal(out.asides, 1);
+  assert.equal(out.asides, 2, 'the aside and the reply');
   const now = fs.readFileSync(file, 'utf8');
   assert.match(now, /^It rained\.\n\nThe dog ran down the lane\.\n~m \[ \] Which lane\?\nIt was a fast dog/m);
   assert.match(now, /^~ Is this too much\?\n~~m A little, yes\.$/m);
@@ -473,6 +473,26 @@ test('a long branch\'s review is taken back, copy or live, asides at both its en
   }
 });
 
+test('a review counts its asides, not their lines, and its replies with them', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
+    const { send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+    const change = (id, line, more) => ({ kind: 'aside', id, line: at(line), lineText: '', alias: 'm', topics: [], ...more });
+    const out = r.receive({ copy, changes: [change('a1', 'The dog', { text: 'One.' }), change('a2', 'It was', { text: 'Not at all.', reply: true })] }, send.token);
+    assert.deepEqual([out.asides, out.by], [2, [{ name: 'Maria', asides: 2 }]]);
+    // Several paragraphs, as a copy sent back as a file has them.
+    const again = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    const saved = again.html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+      const source = JSON.parse(json);
+      return `${a}${JSON.stringify({ ...source, src: source.src.replace('The end.\n', 'The end.\n~m [ ] One.\n~m\n~m Two.\n~m\n~m Three.\n'), back: { reviewer: 'Maria', alias: 'm' } })}${b}`;
+    });
+    assert.equal(r.importCopy(saved).asides, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the writer is the reviewer declared by their first name alone, for a copy as for an aside and the threads counted', () => {
   const declaring = (...names) => `---\n${names.map((n, i) => `reviewer ${'abc'[i]}: ${n}\n`).join('')}mode: commenting\n---\n\nHi.\n~a [ ] Why?\n~~b Because.\n`;
   const who = (text, writer = 'Josh') => reviewersOf('story.draft.md', text, { writer }).map((r) => r.name);
@@ -523,7 +543,7 @@ test('the server exports a branch for commenting as a review copy, imports it ba
     assert.equal(no.status, 422);
     const back = await post('/api/import', { html: saved });
     assert.equal(back.status, 200, await back.clone().text());
-    assert.deepEqual(await back.json(), { path: 'story.draft.md', copy: JSON.parse(/"version":"([^"]+)"/.exec(saved) ? `"${/"version":"([^"]+)"/.exec(saved)[1]}"` : '""'), asides: 1, answers: 0, by: [{ name: 'Maria', asides: 2 }] });
+    assert.deepEqual(await back.json(), { path: 'story.draft.md', copy: JSON.parse(/"version":"([^"]+)"/.exec(saved) ? `"${/"version":"([^"]+)"/.exec(saved)[1]}"` : '""'), asides: 2, answers: 0, by: [{ name: 'Maria', asides: 2 }] });
     const merged = await post('/api/merge', { path: 'story.draft.md' });
     assert.equal(merged.status, 200, await merged.clone().text());
     assert.match(fs.readFileSync(path.join(dir, 'story.md'), 'utf8'), /^~m \[ \] Which lane\?$/m);

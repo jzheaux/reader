@@ -212,8 +212,9 @@ const reviewIn = (exported, returned) => answersIn(exported, returned, { lines: 
  * the asides they added to make `rest`, each under its line, found so too,
  * and those of theirs they wrote again or took out (gh-344).
  * Anything else in `rest` is refused, saying what. `reviewers` are who may
- * have written them. `{ src, asides, answers, by, changed }`, `by` saying how
- * many asides are each one's, `[{ name, asides }]`, and `changed` how many
+ * have written them. `{ src, asides, answers, by, changed }`, `asides` being
+ * how many they added, replies too, `by` how many of them are each one's,
+ * `[{ name, asides }]`, and `changed` how many
  * were written again or taken out.
  */
 function take(current, exported, { answers, rest }, reviewers) {
@@ -230,9 +231,8 @@ function take(current, exported, { answers, rest }, reviewers) {
   // The copy as answered, and the branch as it now is, compared with their
   // answers cleared, so an aside's line is found whoever answered it.
   const src = blocks.length || changed ? insert(answered, clearedLines(applyAnswers(exported, answers)), did, clearedLines(blankComments(answered))) : answered;
-  const count = (list) => list.reduce((n, b) => n + b.lines.filter((l) => /^\s*~(?!~)/.test(l)).length, 0);
   const by = reviewers.map((r) => ({ name: r.name, asides: blocks.reduce((n, b) => n + (b.by?.[r.alias] ?? 0), 0) })).filter((r) => r.asides);
-  return { src, asides: count(blocks), answers: answers.length, by, changed };
+  return { src, asides: by.reduce((n, r) => n + r.asides, 0), answers: answers.length, by, changed };
 }
 
 /** `changes` split by kind: the asides, for the asides feature to check, and the answers. */
