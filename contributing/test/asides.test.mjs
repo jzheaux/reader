@@ -80,6 +80,55 @@ test('a thread waits until its last word is the AI\'s reply, ~~c, and again when
   assert.deepEqual(open(day, day, CLAUDE).map((a) => a.at), ['review.md:7']);
 });
 
+test('in a second reviewer\'s branch of an item, their asides wait as the contributor\'s do, and what it came with waits once', (t) => {
+  const day = tree(scratch(t), {
+    'gh-7/review.md': ['One line.', '~# asked before the branch', '~m a sample of an aside'].join('\n'),
+    'gh-7/review.maria.md': [
+      'One line.',
+      '~# asked before the branch',
+      '',
+      'Two line.',
+      '~m a question',
+      '~m over two lines',
+      '',
+      'Three line.',
+      '~m[Three] about a word',
+      '~m[line] and another',
+      '~mt with a topic',
+      '',
+      'Four line.',
+      '~m answered',
+      '~~c here you go',
+      '',
+      'Five line.',
+      '~m asked',
+      '~~c here you go',
+      '~~m but then',
+      '',
+      'Six line.',
+      '~m [x] settled',
+      '~m[Six] [x] so is this',
+      '',
+      '~~struck~~ and text',
+      '~co Outcome, the AI\'s own.',
+      '',
+      '```md',
+      '~m a sample in a fence',
+      '```',
+    ].join('\n'),
+    // A try file's sample reviewer is still a sample.
+    'gh-7/try-asides.md': 'Line.\n~m a sample\n',
+  });
+  assert.deepEqual(open(day, day, CLAUDE).map((a) => a.at).sort(), [
+    'gh-7/review.maria.md:10',
+    'gh-7/review.maria.md:11',
+    'gh-7/review.maria.md:18',
+    'gh-7/review.maria.md:5',
+    'gh-7/review.maria.md:9',
+    'gh-7/review.md:2',
+  ]);
+});
+
 test('a retro card waits for the AI\'s answer, named as the config names it', (t) => {
   const day = tree(scratch(t), {
     'retro.md': [
