@@ -164,10 +164,14 @@ async function open(html) {
 }
 
 test('on a copy, the form is filled in and kept, one answer to a line, and the copy\'s text and a thread\'s box can\'t change', async () => {
-  const { reviews } = folder();
+  const { file, reviews } = folder();
+  fs.appendFileSync(file, '\nThe end.\n~m [ ] Too soon.\n');
   const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh' });
   const p = await open(html);
   assert.match(p.$('.rv-said').textContent, /Fill it in, or write an aside/);
+  // The form's boxes are hers; her thread's is the writer's.
+  const box = p.$('button.gm-resolve');
+  assert.deepEqual([box.disabled, box.title], [true, 'Only the writer resolves a thread']);
   await p.tick('- [ ] The opening');
   await p.tick('- ( ) Yes');
   await p.edit('@ Your name:', '@ Your name: Maria');
@@ -201,6 +205,11 @@ test('Send back saves the copy with its answers and asides, and Import puts both
   p.$('.rv-send').click();
   await p.settled();
   const saved = await p.downloads[0].text();
+  // Sent back, it takes no more.
+  await p.tick('- ( ) Yes');
+  assert.match(p.$('.rv-said').textContent, /This review has been saved to send back/);
+  assert.equal(p.kept().changes.length, 3);
+  assert.match(p.window.Preview.source, /^- \( \) Yes$/m, 'put back');
   // The writer, meanwhile: a line added above, and the about page renamed.
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('@ Your name:', 'Thanks for this.\n\n@ Your name:').replace('## [ ] The about page', '## [ ] The About page'));
   const out = reviews.importCopy(saved);
@@ -261,6 +270,39 @@ test('a review POSTed back carries its answers beside its asides, each checked',
   const out = reviews.receive({ copy, changes: [answer(src, '- ( ) No', '- (x) No, because [@ why: it isn\'t ready]', 'b1'), thread] }, send.token);
   assert.deepEqual([out.asides, out.answers], [1, 1]);
   assert.match(fs.readFileSync(file, 'utf8'), /^- \(x\) No, because \[@ why: it isn't ready\]\n~m \[ \] Which no\?$/m, 'the answer, and the aside under it');
+});
+
+test('a branch with Windows line endings keeps them all when a review with answers and asides is imported', async () => {
+  const { file, reviews } = folder();
+  const was = fs.readFileSync(file, 'utf8').replace(/\n/g, '\r\n');
+  for (const [said, now] of [
+    [{ asides: 0, answers: 1 }, (s) => s.replace('- [ ] The opening', '- [x] The opening')],
+    [{ asides: 1, answers: 0 }, (s, eol) => s.replace(`# [ ] The about page${eol}`, `# [ ] The about page${eol}~m [ ] Which page?${eol}`)],
+  ]) {
+    fs.writeFileSync(file, was);
+    const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh' });
+    const { asides, answers } = reviews.importCopy(sentBack(html, (src) => now(src, '\r\n')));
+    assert.deepEqual({ asides, answers }, said);
+    assert.equal(fs.readFileSync(file, 'utf8'), now(was, '\r\n'));
+  }
+});
+
+test('an answer, or an aside, of more than 2000 characters is refused, POSTed or imported', async () => {
+  const { file, reviews } = folder();
+  const was = fs.readFileSync(file, 'utf8');
+  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: (id) => `https://reader.example/live/${id}/changes` });
+  const { copy, send } = copyOf(html);
+  const src = sourceOf(html);
+  const long = 'x'.repeat(2001);
+  const name = `@ Your name: ${long}`;
+  const aside = { kind: 'aside', id: 'l1', line: lineOf(src, '- ( ) No'), lineText: '', alias: 'm', topics: [], text: long };
+  const no = (change, why) => assert.throws(() => reviews.receive({ copy, changes: [change] }, send.token), why);
+  no(answer(src, '@ Your name:', name, 'l2', 'field'), /longer than 2000 characters/);
+  no(aside, /longer than 2000 characters/);
+  // A line too long to be an answer is a change to the copy's text.
+  assert.throws(() => reviews.importCopy(sentBack(html, (s) => s.replace('@ Your name:', name))), /changes the copy's own text/);
+  assert.throws(() => reviews.importCopy(sentBack(html, (s) => s.replace('~ Is this too much?\n', `~ Is this too much?\n~m [ ] ${long}\n`))), /longer than 2000 characters/);
+  assert.equal(fs.readFileSync(file, 'utf8'), was);
 });
 
 test('a live page takes each answer as it\'s made, the last to answer a line having it, and the writer\'s text still the writer\'s', async () => {
@@ -336,6 +378,7 @@ test('a page sent for filling in only has no composer, and takes no aside', asyn
   assert.ok(p.$('input.task-box') && !p.$('input.task-box').disabled, 'its form is open');
   await p.window.happyDOM.abort();
   const { file, reviews } = folder('mode: filling\nlive-until: 2026-11-24\n');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('- [ ] The opening says what we do.\n', '- [ ] The opening says what we do.\n~m [ ] An old aside.\n'));
   const { progressOf } = await import('../src/progress.js');
   assert.ok(progressOf(fs.readFileSync(file, 'utf8')).of > 0);
   const { id } = reviews.liveLink('walk.maria.md', { writer: 'Josh', now: NOW });
@@ -346,6 +389,11 @@ test('a page sent for filling in only has no composer, and takes no aside', asyn
   const take = (changes) => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW });
   const aside = { kind: 'aside', id: 'f1', line: lineOf(src, '@ Your name:'), lineText: '@ Your name:', alias: 'm', topics: [], text: 'Must I?' };
   assert.throws(() => take([aside]), /sent for filling in only/);
+  const before = fs.readFileSync(file, 'utf8');
+  const hers = { id: 'f3', line: lineOf(src, '~m [ ] An old'), alias: 'm' };
+  assert.throws(() => take([{ ...hers, kind: 'aside-edit', topics: [], text: 'A new one.' }]), /sent for filling in only/);
+  assert.throws(() => take([{ ...hers, kind: 'aside-delete' }]), /sent for filling in only/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'an aside of hers from before stays as it is');
   assert.equal(take([answer(src, '@ Your name:', '@ Your name: Maria', 'f2', 'field')]).answers, 1);
   assert.match(fs.readFileSync(file, 'utf8'), /^@ Your name: Maria$/m);
 });
