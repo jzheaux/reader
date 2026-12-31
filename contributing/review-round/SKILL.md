@@ -27,7 +27,7 @@ The watcher wakes you for every box ticked since it last looked, and they keep r
 
 Find them with `node scripts/asides-open.mjs <day folder>`.
 A second reviewer's, in their branch of an item, `gh-N/review.<name>.md`, are listed with the rest; answer them there, in the branch.
-They close a thread with `~# [x]` and their closing words, gh-199's syntax ahead of time; the script takes that as closed, so don't answer it, and treat what it closed as settled.
+They close a thread with `~# [x]` and their closing words (`docs/asides.md`); the script takes that as closed, so don't answer it, and treat what it closed as settled.
 That only finds asides and retro cards, so always read the whole sent file too: they may have added a section, a box or a note, and a tick with nothing listed is still a tick.
 
 1. **Check before answering.** Does it already work? Say so before filing or building anything. Read the code rather than remembering it, and try it if you can: a claim you checked is worth far more than one you recall.
