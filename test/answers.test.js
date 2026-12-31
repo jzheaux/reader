@@ -215,6 +215,27 @@ test('import refuses an answer that changes the copy\'s text, or a line whose te
   await p.window.happyDOM.abort();
 });
 
+/** The copy `html` as Maria sent it back, what she did to its source being `edit`. */
+const sentBack = (html, edit) => html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+  const source = JSON.parse(json);
+  return `${a}${JSON.stringify({ ...source, src: edit(source.src), back: { reviewer: 'Maria', alias: 'm' } })}${b}`;
+});
+
+test('import takes an answer below an aside of theirs they changed, or took out with the blank after it', async () => {
+  for (const [was, now, said] of [
+    ['~m [ ] An old aside.\n', '~m [ ] A better aside,\n~m over two lines.\n', /^~m \[ \] A better aside,\n~m over two lines\.\n- \[x\] The opening/m],
+    ['~m [ ] An old aside.\n', '', /^@ Questions or changes:::\n\n- \[x\] The opening/m],
+    ['~m [ ] An old aside.\n\n', '', /^@ Questions or changes:::\n\n- \[x\] The opening/m],
+  ]) {
+    const { file, reviews } = folder();
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('- [ ] The opening', `${was}- [ ] The opening`));
+    const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh' });
+    const out = reviews.importCopy(sentBack(html, (src) => src.replace(was, now).replace('- [ ] The opening', '- [x] The opening')));
+    assert.deepEqual([out.changed, out.answers], [1, 1]);
+    assert.match(fs.readFileSync(file, 'utf8'), said);
+  }
+});
+
 test('a review POSTed back carries its answers beside its asides, each checked', async () => {
   const { file, reviews } = folder();
   const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: (id) => `https://reader.example/live/${id}/changes` });

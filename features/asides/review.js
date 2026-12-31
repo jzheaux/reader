@@ -454,6 +454,9 @@ export function extentOf(src, line) {
   return own.length ? own.at(-1).lines.at(-1) - line + 1 : 0;
 }
 
+/** The lines of `src` that are an aside's or a reply's, as the page reads them. */
+export const asideLines = (src) => new Set(partsOf(src).parts.flatMap((p) => p.lines));
+
 /** How many asides and replies in `src` are `alias`'s. */
 export const countAsides = (src, alias) => partsOf(src).parts.filter((p) => inVoice(p, alias)).length;
 

@@ -287,5 +287,6 @@ export default {
     read: review.readAside,
     count: review.countAsides,
     extent: review.extentOf,
+    lines: review.asideLines,
   },
 };

@@ -41,6 +41,9 @@ export class AnswerError extends Error {
   }
 }
 
+/** The lines of `src` that are an aside's, as the feature that writes them reads them (its `review`): none without it. */
+const asideLines = (src, features) => features.find((f) => f.review)?.review.lines(src) ?? new Set();
+
 /** `line` with every feature's answers on it cleared. */
 export function cleared(line, features = FEATURES) {
   return features.reduce((out, f) => (f.clears ? f.clears(out) : out), String(line));
@@ -146,15 +149,24 @@ export function applyAnswers(src, answers) {
  * the lines answered as they were sent, for what's left to be read as
  * asides. A line that differs is an answer when it's one of `lines`
  * (`answerable`) and changes only what's filled in; any other is left in
- * `rest`, for the asides to say what it is.
+ * `rest`, for the asides to say what it is. The two are walked together by
+ * the lines that are neither blank nor an aside's, as a reviewer may have
+ * changed an aside of theirs, or taken it out with the blank after it.
  */
 export function answersIn(exported, returned, { lines, features = FEATURES } = {}) {
   const was = String(exported).split(/\r?\n/);
   const now = String(returned).split(/\r?\n/);
+  const asidesWere = asideLines(exported, features);
+  const asidesAre = asideLines(returned, features);
   const answers = [];
   const rest = [];
   let i = 0;
-  for (const line of now) {
+  for (const [n, line] of now.entries()) {
+    if (asidesAre.has(n) || !line.trim()) {
+      rest.push(line);
+      continue;
+    }
+    while (i < was.length && (asidesWere.has(i) || !was[i].trim())) i++;
     if (i < was.length && line !== was[i] && lines.has(i) && !answerRefused(was[i], line, features)) {
       answers.push({ line: i, text: line });
       rest.push(was[i]);
