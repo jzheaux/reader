@@ -369,7 +369,39 @@
     add.addEventListener('pointerdown', (e) => e.preventDefault());
     add.addEventListener('mousedown', (e) => e.preventDefault());
     add.addEventListener('click', () => { if (target) begin({ ...target, reply: false }); });
+    // Up and down take it from line to line, as Tab stops only at some.
+    add.addEventListener('keydown', (e) => {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!by || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      step(by);
+    });
+    add.setAttribute('aria-describedby', 'gm-compose-moves');
     return add;
+  }
+  // How to move it, for a screen reader, beside it.
+  const moves = Object.assign(document.createElement('span'), { id: 'gm-compose-moves', hidden: true, textContent: 'Up and down move it from line to line' });
+  /** Takes the button to the line after its own, or before, of those that show, and says it. */
+  function step(by) {
+    const lines = new Map();
+    // The innermost with each line: a paragraph's line, not the paragraph.
+    for (const el of document.querySelectorAll(SPEAKER_LINE)) if (aboutable(el) && marginOf(el) && (el.checkVisibility?.({ visibilityProperty: true }) ?? true)) lines.set(lineNo(el), el);
+    const from = target ? target.line : -1;
+    const to = [...lines.keys()].sort((a, b) => (a - b) * by).find((n) => (n - from) * by > 0);
+    if (to == null) return;
+    const el = lines.get(to);
+    aim(el);
+    // Moved to another row, it's let go of the keyboard.
+    add.focus({ preventScroll: true });
+    for (const n of [el, add]) n.scrollIntoView?.({ block: 'nearest' });
+    // What the line itself says, not those under it.
+    const own = document.createRange();
+    own.selectNodeContents(el);
+    const under = [...el.querySelectorAll('[data-line]')].find((n) => aboutable(n) && lineNo(n) > to);
+    if (under) own.setEndBefore(under);
+    const said = document.createElement('div');
+    said.append(own.cloneContents());
+    Preview.say(Spoken.short(Spoken.spoken(said, Infinity)));
   }
   /** The row's margin cell, where what's beside a line goes. */
   const marginOf = (el) => el.closest('.gm-pair')?.children[1] ?? null;
@@ -428,7 +460,7 @@
     const margin = marginOf(el);
     if (!margin) return hide();
     const b = button();
-    if (b.parentElement !== margin) margin.prepend(b);
+    if (b.parentElement !== margin) margin.prepend(b, moves);
     target = { el, line: lineNo(el), words, nth };
     b.hidden = false;
     b.classList.toggle('gm-on', on);
@@ -488,7 +520,7 @@
   // Not while it has the keyboard, or the composer is open: what it's about stays put.
   const steady = () => document.activeElement === add || busy();
 
-  document.addEventListener('pointermove', (e) => {
+  const near = (e) => {
     // The pointer moved is the hand that's writing: the button goes with it,
     // even from the keyboard, but not while the composer's open.
     if (busy() || !can() || e.target.closest?.('.gm-compose-add')) return;
@@ -503,9 +535,16 @@
       const lines = [...pair.querySelectorAll(SPEAKER_LINE)].filter(aboutable);
       el = lines.filter((l) => [...l.getClientRects()].some((r) => r.top <= e.clientY && e.clientY < r.bottom)).at(-1) ?? null;
     }
-    el = lineIn(el, e.clientY);
-    if (el && (el !== target?.el || !add?.classList.contains('gm-on'))) aim(el, { y: e.clientY });
-  });
+    // A screen reader's press is on what it's on, not at a place in it.
+    const y = e.type === 'click' && !e.detail ? null : e.clientY;
+    el = lineIn(el, y);
+    if (el && (el !== target?.el || !add?.classList.contains('gm-on'))) aim(el, { y });
+  };
+  document.addEventListener('pointermove', near);
+  // A finger held still moves no pointer: a tap on the line brings it. The
+  // click as well, as it may be all a screen reader's press sends.
+  document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') near(e); });
+  document.addEventListener('click', near);
   // The keyboard on a line's control brings the button to that line.
   document.addEventListener('focusin', (e) => {
     if (steady() || e.target === add) return;

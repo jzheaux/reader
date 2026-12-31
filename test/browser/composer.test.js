@@ -88,14 +88,18 @@ const file = (name) => path.join(dir, 'notes', name);
 const text = (name) => fs.readFileSync(file(name), 'utf8').split('---\n').slice(2).join('---\n');
 /** `check()` once it's true, or what it was at the end of three seconds. */
 async function until(check) {
-  for (let i = 0; i < 60 && !(await check()); i++) await sleep(50);
+  for (let i = 0; i < 60; i++) {
+    const now = await check();
+    if (now) return now;
+    await sleep(50);
+  }
   return check();
 }
 let made = 0;
 
 /** A page of `where`, `{ page, on, said }`: `on` what's written on, and `said()` the file, or what the page keeps of it. */
-async function open(t, where) {
-  const context = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+async function open(t, where, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1500, height: 950 }, ...options });
   t.after(() => context.close());
   const page = await context.newPage();
   const errors = [];
@@ -108,7 +112,8 @@ async function open(t, where) {
     const on = page.frameLocator('#preview');
     await on.locator('.gm-reply-add').first().waitFor();
     if (where === 'Work') {
-      await page.locator('#workBtn').click();
+      if (options.isMobile) await page.locator('#workBtn').tap();
+      else await page.locator('#workBtn').click();
       await sleep(500);
     }
     return { page, on, name, said: () => text(name), body: (await (await page.$('#preview')).contentFrame()) };
@@ -146,6 +151,8 @@ async function press(page, locator, { left = false } = {}) {
   await page.mouse.down();
   await sleep(100);
   await page.mouse.up();
+  // As soon as a hand could be on a key.
+  await sleep(50);
 }
 const thread = (p, words) => p.on.locator('.gm-aside-cell[data-thread]', { hasText: words });
 const focused = (p) => p.body.evaluate(() => {
@@ -212,6 +219,7 @@ for (const where of ['Edit', 'Work', 'live', 'copy']) {
     await p.page.keyboard.press(TAB);
     // The app may have the keyboard for a moment, to write the aside.
     assert.ok(await until(async () => (await focused(p)) !== 'nothing'));
+    await sleep(100);
     const next = await focused(p);
     const on = () => p.body.evaluate(() => document.activeElement.closest('[data-thread]')?.textContent);
     assert.match(await on(), /Needed\?/, 'on the next thread');
@@ -336,8 +344,8 @@ test('Edit: an aside written just as its lines move goes under its line, and is 
   await beside(p, 'Three: the end');
   await p.page.keyboard.type('about three');
   await race('Three: the end.\n\n', '');
-  assert.ok(await until(async () => (await area(p).count()) && (await area(p).inputValue()) === 'about three'));
-  assert.match(await p.on.locator('.gm-compose-error').innerText(), /gone/);
+  assert.ok(await until(async () => /gone/.test(await p.on.locator('.gm-composer').innerText({ timeout: 500 }).catch(() => ''))));
+  assert.equal(await area(p).inputValue(), 'about three');
   // Put back, as an undo would, it's beside its line again.
   await p.page.locator('#editor').evaluate((e) => { e.value = e.value.replace('Four:', 'Three: the end.\n\nFour:'); e.dispatchEvent(new Event('input')); });
   await sleep(700);
@@ -347,3 +355,43 @@ test('Edit: an aside written just as its lines move goes under its line, and is 
   assert.ok(await until(() => /about three/.test(p.said())));
   assert.match(p.said(), /Three: the end\.\n~j \[ \] about three\n/);
 });
+
+for (const where of ['Work', 'live', 'copy']) {
+  test(`${where}: from the keyboard, up and down take the + to a plain paragraph, and say it`, { skip, timeout: 60000 }, async (t) => {
+    const p = await open(t, where);
+    const add = p.on.locator('.gm-compose-add');
+    await add.focus();
+    const aim = () => p.body.evaluate(() => document.querySelector('html > [aria-live]').textContent.trim());
+    for (let i = 0; i < 12 && (await aim()) !== 'Five: that’s all.'; i++) await p.page.keyboard.press('ArrowDown');
+    assert.equal(await aim(), 'Five: that’s all.');
+    await p.page.keyboard.press('ArrowUp');
+    assert.equal(await aim(), 'Four: a coda.');
+    const [line, chip] = [await p.on.locator('.gm-speaker [data-line]', { hasText: 'Four: a' }).last().boundingBox(), await add.boundingBox()];
+    assert.ok(chip.y >= line.y - 4, 'beside it');
+    await p.page.keyboard.press('Enter');
+    await p.page.keyboard.type('about four');
+    await p.page.keyboard.press(WRITE);
+    assert.ok(await until(async () => /about four/.test(await p.said())));
+    if (where !== 'copy') assert.match(p.said(), /Four: a coda\.\n~[jm] .*Needed\?\n~[jm] \[ \] about four\n|Four: a coda\.\n~j Needed\?\n~m \[ \] about four\n/);
+  });
+}
+
+for (const where of ['Work', 'live']) {
+  test(`${where}: a still tap on a line brings the +, and a reply tapped as an aside is left loses neither`, { skip: skip || (ENGINE === 'firefox' && 'Playwright emulates no phone in Firefox'), timeout: 60000 }, async (t) => {
+    const p = await open(t, where, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    const line = p.on.locator('.gm-speaker [data-line]', { hasText: 'Three: the end' }).last();
+    await line.tap();
+    const add = p.on.locator('.gm-compose-add.gm-on');
+    await add.waitFor({ timeout: 2000 });
+    const [at, chip] = [await line.boundingBox(), await add.boundingBox()];
+    assert.ok(chip.y >= at.y - 8 && chip.y < at.y + at.height + 8, `level with it: ${chip.y}, ${at.y}`);
+    await add.tap();
+    await p.page.keyboard.type('about three');
+    await thread(p, 'Needed?').locator('.gm-reply-add').tap();
+    await sleep(700);
+    await p.page.keyboard.type('a reply');
+    await p.on.locator('.gm-compose-write').tap();
+    assert.ok(await until(() => /a reply/.test(p.said())), p.said());
+    assert.match(p.said(), /Three: the end\.\n~[jm] \[ \] about three\n[^]*Needed\?\n~~[jm] a reply\n/);
+  });
+}

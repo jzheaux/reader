@@ -261,6 +261,8 @@ known only by its colour.
 
 In Work and in Edit, an aside can be written from the page as well as typed in the source.
 Point beside a line, and your chip shows in the margin level with it, hollow, where your aside's chip will sit (a hollow `+` in your own voice, which has no chip).
+On a touch screen, tap the line to bring it.
+From the keyboard, Tab reaches it beside a heading, or a line with a link, a box or a field in it, and `↑` and `↓` take it from there to any line, saying each one to a screen reader; Enter presses it.
 Press it, and it fills in: the aside is written in place, in the margin, in the aside's own type, as it'll read.
 Type `#` for the topics the front matter declares, listed by name under what you're writing: the arrows choose one, and Enter or a click takes it, as a chip at the aside's head, with no `#` left in the text.
 Esc leaves a plain `#`, and a `#` no topic starts with, `#2` say, lists nothing.
