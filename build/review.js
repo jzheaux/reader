@@ -356,6 +356,9 @@ function settle() {
 // The bar: who's reviewing, how much is written, and Send back.
 const STYLE = `
 .rv-bar { position: fixed; right: 16px; bottom: 16px; z-index: 10; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 8px 8px 14px; border: 1.5px solid var(--gm-control-ink, CanvasText); border-radius: 999px; background: var(--gm-paper, Canvas); color: var(--gm-ink, CanvasText); font: 0.86rem/1.3 var(--gm-sans, system-ui, sans-serif); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); }
+/* Room for the bar, as tall as it is now (barRoom), so nothing scrolled to, by the keyboard say, stops under it. */
+:root { scroll-padding-bottom: var(--rv-bar, 0); }
+@media screen { body { padding-bottom: var(--rv-bar, 0); } }
 .rv-bar:focus { outline: none; }
 .rv-said { margin: 0; }
 .rv-pick { display: flex; gap: 8px; }
@@ -426,6 +429,15 @@ for (const r of reviewers) {
 }
 // Shows the frame beside the page again, once it's hidden (`besides`).
 const site = Object.assign(document.createElement('button'), { type: 'button', className: 'rv-who rv-site', textContent: 'Show the site', hidden: true });
+/** Keeps `--rv-bar`, the room the bar takes at the window's foot; what has the keyboard, once the bar grows over it, is scrolled clear. */
+function barRoom() {
+  const { top, height } = bar.getBoundingClientRect();
+  document.documentElement.style.setProperty('--rv-bar', height ? `${Math.ceil(window.innerHeight - top) + 8}px` : '0px');
+  const at = document.activeElement;
+  if (height && at && at !== document.body && !bar.contains(at) && document.body.contains(at) && at.getBoundingClientRect().bottom > top) at.scrollIntoView({ block: 'nearest' });
+}
+// In the next frame, as it changes the page's own size.
+if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(barRoom)).observe(bar);
 // Goes to what couldn't be sent, at the page's end (`tellHeld`).
 const see = Object.assign(document.createElement('button'), { type: 'button', className: 'rv-who rv-see', textContent: 'See it', hidden: true });
 bar.append(said, pick, site, see, send);
