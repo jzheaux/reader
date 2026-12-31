@@ -224,9 +224,11 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   const read = readAsides(carried.src);
   assert.ok(read.some((a) => a.text === 'Which lane?' && a.by.who.alias === 'm' && a.box && !a.box.checked));
   assert.deepEqual(read.find((a) => a.text === 'Is this too much?').replies.map((r) => r.text), ['A little, yes.']);
-  // Done: no more to send, here or on a reload.
+  // Done: no more to write, here or on a reload; but it's only saved, and says so.
+  const says = /^Reviewed as Maria\. 2 asides, saved on .* as story\.draft\.maria\.review\.html: send that file to the writer\.$/;
   assert.equal(p.$('.rv-send').disabled, true);
-  assert.equal(p.$('.rv-send').textContent, 'Sent');
+  assert.equal(p.$('.rv-send').textContent, 'Saved');
+  assert.match(p.$('.rv-said').textContent, /^Saved this copy.*send that file to the writer\.$/);
   await assert.rejects(Promise.resolve().then(() => {
     p.beside(at('The end.'));
     if (!p.$('div.gm-composer')) throw new Error('no composer');
@@ -234,14 +236,37 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   const reload = await open(html, { storage: p.kept() });
   assert.equal(reload.$('.rv-send').disabled, true);
   assert.equal(reload.$('.gm-compose-add'), null);
+  assert.match(reload.$('.rv-said').textContent, says);
 
   // The saved copy opens as it was sent back: its asides drawn, nothing more to write or send.
   const opened = await open(saved);
-  assert.match(opened.$('.rv-said').textContent, /^Reviewed by Maria, sent back on /);
+  assert.match(opened.$('.rv-said').textContent, /^Reviewed by Maria on .*\. This file is the review: it goes to the writer/);
   assert.ok(opened.$$('.gm-aside-cell').some((c) => /Which lane\?/.test(c.textContent)));
   assert.equal(opened.$('.rv-send').disabled, true);
   assert.equal(opened.$('.gm-compose-add'), null);
   await p.window.happyDOM.abort();
+});
+
+test('a copy sent to the writer\'s reader says it was sent; pressed too soon, Send back says why only till something\'s written (gh-68)', async () => {
+  const { dir, reviews: r } = folder();
+  const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
+  const p = await open(html);
+  p.window.fetch = async (url, { body }) => {
+    const review = JSON.parse(body);
+    return new Response(JSON.stringify(r.receive(review, review.token)));
+  };
+  const says = () => p.$('.rv-said').textContent;
+  await p.send();
+  assert.match(says(), /^Nothing to send yet/);
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  assert.equal(says(), 'Reviewing as Maria. 1 aside.');
+  await p.send();
+  assert.equal(p.$('.rv-send').textContent, 'Sent');
+  const reload = await open(html, { storage: p.kept() });
+  assert.match(reload.$('.rv-said').textContent, /^Reviewed as Maria\. 1 aside, sent back on /);
+  for (const x of [p, reload]) await x.window.happyDOM.abort();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('importing the saved copy puts only Maria\'s asides into the branch, under their lines, though the writer has worked in it since', async () => {

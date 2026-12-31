@@ -72,14 +72,14 @@ const live = copy?.live ?? null;
 // What the reviewer may do here: write asides, fill in the form, or both.
 const modes = copy?.modes ?? { commenting: true, filling: true };
 
-/** What's been written of this copy in this browser, who wrote it, and when it was sent back: `{ changes, who, sentAt }`. */
+/** What's been written of this copy in this browser, who wrote it, and when it was sent back: `{ changes, who, sentAt }`; or saved, to be, as the file `savedAs`. */
 function loaded() {
   if (back) return { changes: [], who: back.alias, sentAt: back.at };
   const list = (v) => (Array.isArray(v) ? v : []);
   try {
     const kept = JSON.parse(localStorage.getItem(KEY));
     if (kept && live) return { changes: list(kept.changes), who: kept.who ?? null, sentAt: null, base: kept.base ?? null, earlier: list(kept.earlier), refused: list(kept.refused) };
-    if (kept && Array.isArray(kept.changes)) return { changes: kept.changes, who: kept.who ?? null, sentAt: kept.sentAt ?? null };
+    if (kept && Array.isArray(kept.changes)) return { changes: kept.changes, who: kept.who ?? null, sentAt: kept.sentAt ?? null, ...(kept.savedAs && { savedAs: kept.savedAs }) };
   } catch {
     /* none, or no storage here */
   }
@@ -180,9 +180,12 @@ function textOf(at) {
   return (el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
 }
 
+/** Whether this copy was only saved, its file still the reviewer's to send: here, or in that file, but not one a host made (`base`). */
+const saved = () => Boolean(back ? back.base == null : state.savedAs);
+const over = () => (saved() ? 'This review has been saved to send back: nothing more can be written in it.' : 'This copy has been sent back: nothing more can be sent from it.');
 /** Why no aside can be written or changed here now, or null. */
 function shut() {
-  if (state.sentAt) return 'This copy has been sent back: nothing more can be sent from it.';
+  if (state.sentAt) return over();
   if (live?.closed) return 'This page is closed for asides: it takes no more.';
   if (!modes.commenting) return 'This page is for filling in only: it takes no asides.';
   return null;
@@ -194,6 +197,11 @@ function sayable(text) {
   if (why) throw new Error(`It can’t be sent back as it is: ${why}.`);
   return said;
 }
+/** Kept, and on a copy, what the bar last said, such as that there's nothing to send yet, is over; a live page's is once it's sent. */
+function taken() {
+  if (!live) note = '';
+  keep();
+}
 /** Keeps `changes` in place of what's kept, once they can all be written, and draws the page with them. */
 function take(changes) {
   try {
@@ -202,7 +210,7 @@ function take(changes) {
     throw new Error(plain(err), { cause: err });
   }
   state.changes = changes;
-  keep();
+  taken();
   // Once the composer has closed, as it does when the sink takes its aside,
   // so it isn't kept over the drawing and opened again.
   setTimeout(draw);
@@ -280,7 +288,7 @@ function answer(edits) {
     setTimeout(draw);
   };
   if (!me) return no('Who’s reviewing? Pick your name first, then fill it in.');
-  if (state.sentAt || back) return no('This copy has been sent back: nothing more can be sent from it.');
+  if (state.sentAt || back) return no(over());
   if (live?.closed) return no('This page is closed: it takes nothing more.');
   if (!modes.filling) return no('This page is for comments only: its form isn’t for filling in.');
   const sent = source.src.split(/\r?\n/);
@@ -305,7 +313,7 @@ function answer(edits) {
     }
   }
   state.changes = changes;
-  keep();
+  taken();
   setTimeout(draw);
   if (live) flush();
 }
@@ -617,11 +625,12 @@ function tell() {
   pick.hidden = Boolean(me);
   send.hidden = !me;
   send.disabled = Boolean(state.sentAt);
-  send.textContent = state.sentAt ? 'Sent' : 'Send back';
+  send.textContent = state.sentAt ? (saved() ? 'Saved' : 'Sent') : 'Send back';
   const n = state.changes.length;
   const when = state.sentAt && new Date(state.sentAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   if (back) {
-    said.textContent = note || `Reviewed by ${me?.name ?? back.reviewer ?? 'the reviewer'}, sent back on ${when}.`;
+    const by = `Reviewed by ${me?.name ?? back.reviewer ?? 'the reviewer'}`;
+    said.textContent = note || (saved() ? `${by} on ${when}. This file is the review: it goes to the writer, who imports it.` : `${by}, sent back on ${when}.`);
     return;
   }
   if (live?.closed) {
@@ -650,7 +659,8 @@ function tell() {
     return;
   }
   const count = n ? told(state.changes) : hint();
-  said.textContent = note || (state.sentAt ? `Reviewed as ${me.name}. ${told(state.changes)}, sent back on ${when}.` : `Reviewing as ${me.name}. ${count}.`);
+  const done = saved() ? `saved on ${when} as ${state.savedAs}: send that file to the writer.` : `sent back on ${when}.`;
+  said.textContent = note || (state.sentAt ? `Reviewed as ${me.name}. ${told(state.changes)}, ${done}` : `Reviewing as ${me.name}. ${count}.`);
 }
 
 // How long a POST may take before the page gives up on it and saves the file.
@@ -813,7 +823,7 @@ send.addEventListener('click', async () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  sent();
+  sent(name);
   say(why
     ? `${why}, so this copy, with your ${told(changes)}, is saved as ${name} instead: send that file to the writer.`
     : `Saved this copy, with your ${told(changes)}, as ${name}: send that file to the writer.`);
@@ -832,8 +842,10 @@ function sentBack() {
   return PRISTINE.replace(/(<script type="application\/json" id="reader-source">)[\s\S]*?(<\/script>)/, (m, open, close) => `${open}${json(carried)}${close}`);
 }
 
-function sent() {
+/** Done, sent, or saved as the file `savedAs`, for the reviewer to send. */
+function sent(savedAs = null) {
   state.sentAt = new Date().toISOString();
+  if (savedAs) state.savedAs = savedAs;
   keep();
   tell();
 }

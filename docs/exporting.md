@@ -42,6 +42,7 @@ The page keeps their asides and answers if it's closed.
 
 **Send back** is pressed once.
 It saves a new copy of the page, `story.draft.maria.review.html`, with their asides and answers written into it, for them to send you.
+The page says it's saved, not sent, and which file to send you, for as long as they keep it.
 **Import**, beside New in the file list, takes that file and puts their asides into the branch, each under the line it was under, found by its text, so you can already be working in the branch, and their answers on the lines they answered, found so too.
 An aside of theirs that the copy came with, and that they changed or deleted on it, is changed or deleted in the branch.
 Nothing else in the file is read: it isn't opened or run.
