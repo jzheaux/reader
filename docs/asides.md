@@ -281,6 +281,7 @@ A link, a box or a check in it still does what it does, and its chevron still fo
 From the keyboard, Tab goes down a thread as it shows, from the aside to the pencil on each reply of yours, then to its own beside **Reply**; to a screen reader they're **Edit your reply** and **Edit your aside**.
 
 In your own file, it's in your own voice, plain `~`, unless the front matter declares a reviewer by your first name, as git knows you (`git config user.name`): then it's written with their alias.
+It's your first name alone: if you're Josh, `reviewer j: Josh` is you, and `reviewer s: Josh Smith` is someone else, who can be sent a [review copy](exporting.md#a-review-copy).
 A reviewer's aside starts with a box, `~# [ ]`, as a thread to resolve; your own voice's is a note, and has none.
 A second aside about the same line, in the same voice, with no other aside or reply between, goes on as the next line of the one before it, as it would if you typed it under that one; its own box, if it would have one, is the first one's.
 A topic of its own, or words chosen, makes it an aside of its own.

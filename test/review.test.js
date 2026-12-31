@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createContent } from '../src/content.js';
-import { createReviews, slug, reviewerFor } from '../src/review.js';
+import { createReviews, slug, reviewerFor, reviewersOf } from '../src/review.js';
+import { openThreads } from '../src/threads.js';
 import { mergeInto } from '../src/merge.js';
 import { createServer } from '../src/server.js';
 import { readAsides } from 'reader/asides';
@@ -470,6 +471,19 @@ test('a long branch\'s review is taken back, copy or live, asides at both its en
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the writer is the reviewer declared by their first name alone, for a copy as for an aside and the threads counted', () => {
+  const declaring = (...names) => `---\n${names.map((n, i) => `reviewer ${'abc'[i]}: ${n}\n`).join('')}mode: commenting\n---\n\nHi.\n~a [ ] Why?\n~~b Because.\n`;
+  const who = (text, writer = 'Josh') => reviewersOf('story.draft.md', text, { writer }).map((r) => r.name);
+  assert.deepEqual(who(declaring('Josh', 'Maria')), ['Maria']);
+  assert.deepEqual(who(declaring('josh', 'Maria')), ['Maria']);
+  assert.deepEqual(who(declaring('Josh Smith')), ['Josh Smith'], 'another Josh');
+  assert.deepEqual(who(declaring('Josh', 'Josh Smith')), ['Josh Smith']);
+  assert.deepEqual(who(declaring('Josh', 'Maria'), ''), ['Josh', 'Maria'], 'no one known');
+  assert.throws(() => who(declaring('Josh')), /declares no reviewer but you/);
+  assert.equal(openThreads(declaring('Josh', 'Maria'), 'Josh').waiting, 1);
+  assert.equal(openThreads(declaring('Josh Smith', 'Maria'), 'Josh').waiting, 0);
 });
 
 test('a branch whose mode is mistyped isn\'t exported as an ordinary page, but says why, and still prints', async () => {

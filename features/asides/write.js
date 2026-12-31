@@ -332,10 +332,15 @@ export function partsOf(src) {
   return { lines, parts, rest, source: read.source };
 }
 
+/** Whether `reviewer`, one the front matter declares, is `me`, a writer's first name: it's their whole name there, so another Josh, `Josh Smith`, isn't Josh. */
+export function isWriter(reviewer, me) {
+  const name = String(me ?? '').trim().toLowerCase();
+  return Boolean(name) && reviewer.name.trim().toLowerCase() === name;
+}
+
 /** The alias `me`, a writer's first name, writes under in `src`: the reviewer it declares by that name, as the page finds them (`voice`, preview.js), or '' for the writer's own voice, `~`. */
 function voiceIn(src, me) {
-  const name = String(me ?? '').trim().toLowerCase();
-  return (name && keyIn(src).reviewers.find((r) => r.name.trim().toLowerCase() === name)?.alias) || '';
+  return keyIn(src).reviewers.find((r) => isWriter(r, me))?.alias ?? '';
 }
 
 /** Whether an aside or a reply is in `alias`'s voice: a reviewer's, or, with '', the writer's own, `~`. */

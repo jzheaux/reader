@@ -275,6 +275,7 @@ export default {
   // written into the copy they were sent.
   review: {
     key: review.keyIn,
+    isWriter: review.isWriter,
     declare: review.declareReviewer,
     check: review.checkAside,
     apply: review.applyAsides,

@@ -60,7 +60,7 @@
  *   its name (src/threads.js): asides' threads whose box isn't ticked, and
  *   those `me` opened that someone else replied to last.
  * - `review`: what a review copy (#68, src/review.js) takes of the feature
- *   that writes a reviewer's notes, asides: `{ key, declare, check, apply,
+ *   that writes a reviewer's notes, asides: `{ key, isWriter, declare, check, apply,
  *   merge, sentLine, textRefused, Refused, added, insert, read, count, extent, lines }`
  *   (features/asides/review.js).
  *   One feature has it; without it, there are no review copies.

@@ -163,13 +163,15 @@ const LIVE_BASES = 50;
 const HOSTED_BASES = 10;
 
 /**
- * The reviewers `text`, the branch `file`, declares but `writer`, narrowed
+ * The reviewers `text`, the branch `file`, declares but `writer`, by their
+ * first name, as asides written from the page tell who's writing, narrowed
  * to the one it's for when a convention says which; refused when there are
  * none. `base` is the text the branch started from, when it's kept.
  */
 export function reviewersOf(file, text, { writer = '', base = null } = {}) {
-  const me = String(writer).trim().split(/\s+/)[0].toLowerCase();
-  const reviewers = asides().key(text).reviewers.filter((r) => !me || r.name.trim().split(/\s+/)[0].toLowerCase() !== me);
+  const [me] = String(writer).trim().split(/\s+/);
+  const { key, isWriter } = asides();
+  const reviewers = key(text).reviewers.filter((r) => !isWriter(r, me));
   if (!reviewers.length) throw new PathError(`${file} declares no reviewer but you: add one to its front matter, such as reviewer m: Maria`);
   const one = reviewerFor(file, reviewers, base == null ? null : asides().key(base).reviewers);
   return one ? [one] : reviewers;

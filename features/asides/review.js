@@ -30,7 +30,7 @@
  * `review`), as it's the feature that knows its syntax.
  */
 
-import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, declareReviewer } from './write.js';
+import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, isWriter, declareReviewer } from './write.js';
 import { matched } from '../match.js';
 import { STYLES } from '../mark.js';
 import { hasImage } from '../source.js';
@@ -439,4 +439,4 @@ export const asideLines = (src) => new Set(partsOf(src).parts.flatMap((p) => p.l
 /** How many asides and replies in `src` are `alias`'s. */
 export const countAsides = (src, alias) => partsOf(src).parts.filter((p) => inVoice(p, alias)).length;
 
-export { keyIn, declareReviewer, readAside };
+export { keyIn, isWriter, declareReviewer, readAside };
