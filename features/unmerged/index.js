@@ -16,7 +16,7 @@
 
 import fs from 'node:fs';
 import { declare, opens, panes } from '../layout.js';
-import { fenced } from '../source.js';
+import { commentLines, fenced } from '../source.js';
 
 export function unmerged(md) {
   declare(md, 'unmerged');
@@ -42,24 +42,26 @@ const FENCE = /^[ \t]{0,3}:::(?:[ \t]+([\w-]+(?:[ \t]+[\w-]+)*))?[ \t]*$/;
 /**
  * `src` without its `::: unmerged` blocks, fences and all, and without a
  * blank line left doubled where one was. A `:::` inside one, or fenced
- * code, is left to the block it's in.
+ * code, is left to the block it's in. It's read as the page draws it: its
+ * name in any case (features/styles), and with a comment's lines passed over.
  */
 export function stripUnmerged(src) {
   const eol = /\r\n/.test(src) ? '\r\n' : '\n';
   const lines = String(src).split(/\r?\n/);
   const isCode = fenced();
-  const code = new Set(lines.flatMap((l, n) => (isCode(l) ? [n] : [])));
+  const comment = commentLines(lines);
+  const unread = new Set(lines.flatMap((l, n) => (comment.has(n) || isCode(l) ? [n] : [])));
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = !code.has(i) && FENCE.exec(lines[i]);
-    if (!m || !(m[1] ?? '').split(/[ \t]+/).includes('unmerged')) {
+    const m = !unread.has(i) && FENCE.exec(lines[i]);
+    if (!m || !(m[1] ?? '').toLowerCase().split(/[ \t]+/).includes('unmerged')) {
       out.push(lines[i]);
       continue;
     }
     let depth = 0;
     let j = i + 1;
     for (; j < lines.length; j++) {
-      const f = !code.has(j) && FENCE.exec(lines[j]);
+      const f = !unread.has(j) && FENCE.exec(lines[j]);
       if (!f) continue;
       if (f[1]) depth++;
       else if (!depth--) break;

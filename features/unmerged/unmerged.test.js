@@ -24,3 +24,20 @@ test('stripUnmerged leaves out the blocks, fences and all, and one blank line wh
   assert.equal(stripUnmerged('```\n::: unmerged\n```\n'), '```\n::: unmerged\n```\n');
   assert.equal(stripUnmerged('::: red\nKept.\n:::\n'), '::: red\nKept.\n:::\n');
 });
+
+test('what is left out is what is drawn as only in this branch: its name in any case, and no fence in a comment', () => {
+  const drawn = (src) => (/<aside class="unmerged[\s\S]*?<\/aside>/.exec(render(src).body)?.[0] ?? '').includes('Read twice.');
+  for (const [src, left] of [
+    ['A.\n\n::: Unmerged\nRead twice.\n:::\n\nB.\n', 'A.\n\nB.\n'],
+    ['A.\n\n::: red UNMERGED\nRead twice.\n:::\n\nB.\n', 'A.\n\nB.\n'],
+    ['::: unmerged\n<!--\n:::\n-->\nRead twice.\n:::\nB.\n', 'B.\n'],
+    ['::: unmerged\n<!--\n```\n-->\nRead twice.\n:::\nB.\n', 'B.\n'],
+  ]) {
+    assert.ok(drawn(src), src);
+    assert.equal(stripUnmerged(src), left);
+  }
+  for (const src of ['<!--\n::: unmerged\n-->\nRead twice.\n\nB.\n', '<!--\n::: unmerged\n-->\nRead twice.\n:::\nB.\n', '```\n<!--\n```\nRead twice.\n']) {
+    assert.ok(!drawn(src), src);
+    assert.equal(stripUnmerged(src), src);
+  }
+});
