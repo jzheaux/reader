@@ -1,9 +1,9 @@
 /**
  * A review sent back to reader with a POST (#69): the review copy of a
- * reader served beyond this machine POSTs its changes to an endpoint of its
- * own, with a token made for that copy, once, and falls back to saving a new
- * copy of itself when it can't; the endpoint takes nothing else, and a reviewer's name for
- * reader reaches nothing else.
+ * reader served beyond this machine POSTs its changes to the live port, at
+ * an address of its own, with a token made for that copy, once, and falls
+ * back to saving a new copy of itself when it can't; that address takes
+ * nothing else, and the live port has nothing else but live pages (gh-326).
  */
 
 import { test, after } from 'node:test';
@@ -13,12 +13,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { createServer, listenFrames, reviewHostsOf } from '../src/server.js';
+import { createServer, listenFrames, listenLive, liveUrlOf } from '../src/server.js';
 import { senderOf } from '../src/limits.js';
 import { page, settle } from './dom.js';
 
 const STORY = '---\nreviewer m: Maria\nmode: commenting\n---\n\nHello.\n\nGoodbye.\n';
 const REVIEWER = 'reviewer.example';
+// The address in front of the live port, a proxy's.
+const LIVE_URL = `https://${REVIEWER}`;
 const dirs = [];
 after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
@@ -31,8 +33,9 @@ async function serve(opts = {}) {
   await new Promise((r) => made.server.listen(0, '127.0.0.1', r));
   const port = made.server.address().port;
   const framePort = await listenFrames(made);
+  const livePort = await listenLive(made);
   after(() => made.server.close());
-  return { root, port, framePort, made };
+  return { root, port, framePort, livePort, made };
 }
 
 /** A request to 127.0.0.1:`port` as addressed to `host`, the way a browser sends it. */
@@ -60,12 +63,13 @@ async function issue(port, host = '127.0.0.1') {
 
 const aside = (id, text = 'Hi back.', line = 5) => ({ kind: 'aside', id, line, lineText: 'Hello.', alias: 'm', topics: [], text });
 
-/** A review POSTed to the endpoint, as the copy's page sends it: text/plain, from a page opened from a file; `from`, the address a proxy here passes on. */
+/** A review POSTed to the live port, as the copy's page sends it: text/plain, from a page opened from a file; `from`, the address a proxy here passes on. */
 function sendBack(port, review, { host = REVIEWER, type = 'text/plain;charset=UTF-8', body, from } = {}) {
+  const { copy } = review ?? JSON.parse(body);
   return request(port, {
     host,
     method: 'POST',
-    url: '/api/send-back',
+    url: `/live/${copy}/changes`,
     headers: { 'Content-Type': type, Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty', ...(from && { 'X-Forwarded-For': from }) },
     body: body ?? JSON.stringify(review),
   });
@@ -99,10 +103,10 @@ test('a copy issued on this machine alone sends nothing anywhere; one served bey
   assert.equal(alone.copy.send, undefined);
   assert.equal(alone.policy['connect-src'], undefined);
 
-  // At a reviewer's name for reader, with a token of the copy's own.
-  const { port, root } = await serve({ reviewHosts: [REVIEWER] });
-  const { copy, policy } = await issue(port);
-  assert.equal(copy.send.url, `http://${REVIEWER}:${port}/api/send-back`);
+  // At another name of reader's, on the live port, with a token of the copy's own.
+  const { port, livePort, root } = await serve({ allowHosts: ['my-nas'] });
+  const { copy, policy } = await issue(port, 'my-nas');
+  assert.equal(copy.send.url, `http://my-nas:${livePort}/live/${copy.copy}/changes`);
   assert.match(copy.send.token, /^[A-Za-z0-9_-]{43}$/);
   assert.deepEqual(policy['connect-src'], [copy.send.url]);
   assert.deepEqual(policy['default-src'], ["'none'"]);
@@ -110,27 +114,25 @@ test('a copy issued on this machine alone sends nothing anywhere; one served bey
   const record = fs.readFileSync(path.join(root, '.reader', 'reviews', `${copy.copy}.json`), 'utf8');
   assert.ok(!record.includes(copy.send.token));
   assert.match(JSON.parse(record).tokenHash, /^[0-9a-f]{64}$/);
-  // Another copy, another token.
-  assert.notEqual((await issue(port)).copy.send.token, copy.send.token);
-
-  // Or the name the writer has it by, beyond this machine; or the first other it answers to.
-  const nas = await serve({ allowHosts: ['my-nas'] });
-  assert.equal((await issue(nas.port, 'my-nas')).copy.send.url, `http://my-nas:${nas.port}/api/send-back`);
-  assert.equal((await issue(nas.port)).copy.send.url, `http://my-nas:${nas.port}/api/send-back`);
-  // An origin in front of reader, as given.
-  const proxied = await serve({ reviewHosts: ['https://Review.Example.org'] });
-  assert.equal((await issue(proxied.port)).copy.send.url, 'https://review.example.org/api/send-back');
+  // Another copy, another address and token; the first other name reader answers to, from this machine's.
+  const again = (await issue(port)).copy;
+  assert.equal(again.send.url, `http://my-nas:${livePort}/live/${again.copy}/changes`);
+  assert.notEqual(again.send.token, copy.send.token);
+  // An address in front of the live port, as given.
+  const proxied = await serve({ liveUrl: 'https://Review.Example.org/' });
+  const { copy: far } = await issue(proxied.port);
+  assert.equal(far.send.url, `https://review.example.org/live/${far.copy}/changes`);
 });
 
 test('Send back POSTs the changes, as text/plain, and the asides land in the branch', async () => {
-  const { port, root } = await serve({ reviewHosts: [REVIEWER] });
+  const { port, livePort, root } = await serve({ liveUrl: LIVE_URL });
   const { html, copy } = await issue(port);
   const posted = [];
   // The browser's fetch, to the reader at the reviewer's name for it.
   const fetch = async (url, init) => {
     posted.push({ url, init });
     assert.equal(url, copy.send.url);
-    const res = await sendBack(port, null, { type: init.headers['Content-Type'], body: init.body });
+    const res = await sendBack(livePort, null, { type: init.headers['Content-Type'], body: init.body });
     return new Response(res.text, { status: res.status, headers: { 'Content-Type': res.headers['content-type'] } });
   };
   const p = await open(html, copy, [aside('a1')], fetch);
@@ -157,7 +159,7 @@ test('Send back POSTs the changes, as text/plain, and the asides land in the bra
 });
 
 test('when the POST can\'t connect, or isn\'t taken, Send back saves a new copy with the asides in it, and says which happened', async () => {
-  const { port } = await serve({ reviewHosts: [REVIEWER] });
+  const { port } = await serve({ liveUrl: LIVE_URL });
   const { html, copy } = await issue(port);
   const offline = await open(html, copy, [aside('a1')], async () => {
     throw new TypeError('Failed to fetch');
@@ -180,14 +182,14 @@ test('when the POST can\'t connect, or isn\'t taken, Send back saves a new copy 
 });
 
 test('the endpoint takes a review of a copy still open with that copy\'s token, once, and refuses a wrong or revoked token', async () => {
-  const { port, root } = await serve({ reviewHosts: [REVIEWER] });
+  const { port, livePort, root } = await serve({ liveUrl: LIVE_URL });
   const { copy } = await issue(port);
   const other = (await issue(port)).copy;
   const { token } = copy.send;
 
   const refusedWith = async (review, status, message) => {
     const before = fs.readFileSync(path.join(root, 'story.md'), 'utf8');
-    const res = await sendBack(port, review);
+    const res = await sendBack(livePort, review);
     assert.equal(res.status, status, res.text);
     assert.equal(res.headers['access-control-allow-origin'], '*', 'its refusal read by the page');
     if (message) assert.match(JSON.parse(res.text).error, message);
@@ -202,7 +204,7 @@ test('the endpoint takes a review of a copy still open with that copy\'s token, 
   await refusedWith({ copy: copy.copy, changes: [aside('x')] }, 400);
   await refusedWith({ copy: copy.copy, token, changes: [{ ...aside('x'), alias: 'z' }] }, 422, /Not a reviewer the front matter declares/);
 
-  const ok = await sendBack(port, { copy: copy.copy, token, changes: [aside('a1'), aside('a2', 'Bye.', 7)] });
+  const ok = await sendBack(livePort, { copy: copy.copy, token, changes: [aside('a1'), aside('a2', 'Bye.', 7)] });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(ok.headers['access-control-allow-origin'], '*');
   assert.deepEqual(JSON.parse(ok.text), { path: 'story.md', copy: copy.copy, asides: 2, answers: 0, by: [{ name: 'Maria', asides: 2 }] });
@@ -219,25 +221,25 @@ test('the endpoint takes a review of a copy still open with that copy\'s token, 
 });
 
 test('the endpoint refuses an oversized body, too many changes, and another content type or method', async () => {
-  const { port } = await serve({ reviewHosts: [REVIEWER] });
+  const { port, livePort } = await serve({ liveUrl: LIVE_URL });
   const { copy } = await issue(port);
   const { token } = copy.send;
-  const big = await sendBack(port, null, { body: JSON.stringify({ copy: copy.copy, token, changes: [aside('a', 'x'.repeat(1024 * 1024))] }) });
+  const big = await sendBack(livePort, null, { body: JSON.stringify({ copy: copy.copy, token, changes: [aside('a', 'x'.repeat(1024 * 1024))] }) });
   assert.equal(big.status, 413);
-  const many = await sendBack(port, { copy: copy.copy, token, changes: Array.from({ length: 501 }, (_, i) => aside(`c${i}`)) });
+  const many = await sendBack(livePort, { copy: copy.copy, token, changes: Array.from({ length: 501 }, (_, i) => aside(`c${i}`)) });
   assert.equal(many.status, 422);
   assert.match(JSON.parse(many.text).error, /500 changes at most/);
-  assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [] }, { type: 'application/json' })).status, 415);
-  assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [] }, { type: 'application/x-www-form-urlencoded' })).status, 415);
-  assert.equal((await request(port, { host: REVIEWER, url: '/api/send-back' })).status, 405);
+  assert.equal((await sendBack(livePort, { copy: copy.copy, token, changes: [] }, { type: 'application/json' })).status, 415);
+  assert.equal((await sendBack(livePort, { copy: copy.copy, token, changes: [] }, { type: 'application/x-www-form-urlencoded' })).status, 415);
+  assert.equal((await request(livePort, { host: REVIEWER, url: `/live/${copy.copy}/changes` })).status, 405);
 });
 
 test('a link takes 120 sends in a minute, whoever they come from, then no more until the minute has passed, and no other link is slowed (gh-375)', async () => {
   let clock = Date.parse('2026-11-23T12:00:00');
-  const { port } = await serve({ reviewHosts: [REVIEWER], now: () => clock });
+  const { port, livePort } = await serve({ liveUrl: LIVE_URL, now: () => clock });
   const { copy } = await issue(port);
   const { copy: other } = await issue(port);
-  const send = (c, i = 0) => sendBack(port, { copy: c.copy, token: c.send.token, changes: [] }, { from: `100.64.0.${(i % 10) + 1}` });
+  const send = (c, i = 0) => sendBack(livePort, { copy: c.copy, token: c.send.token, changes: [] }, { from: `100.64.0.${(i % 10) + 1}` });
   // Ten reviewers, each sending every five seconds; no change in one is refused, 422, but it's the token that lets it in.
   for (let i = 0; i < 120; i++) {
     clock += i % 10 ? 0 : 5000;
@@ -255,12 +257,12 @@ test('a link takes 120 sends in a minute, whoever they come from, then no more u
 
 test('ten bad tokens in ten minutes from one address, and it\'s refused whatever it sends for ten minutes, and no other is (gh-375)', async () => {
   let clock = Date.parse('2026-11-23T12:00:00');
-  const { port } = await serve({ reviewHosts: [REVIEWER], now: () => clock });
+  const { port, livePort } = await serve({ liveUrl: LIVE_URL, now: () => clock });
   const { copy } = await issue(port);
   const { copy: closed } = await issue(port);
   await request(port, { method: 'POST', url: '/api/review-copy/close', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ copy: closed.copy }) });
-  const guess = (from) => sendBack(port, { copy: copy.copy, token: 'x'.repeat(43), changes: [] }, { from });
-  const good = (from, c = copy) => sendBack(port, { copy: c.copy, token: c.send.token, changes: [] }, { from });
+  const guess = (from) => sendBack(livePort, { copy: copy.copy, token: 'x'.repeat(43), changes: [] }, { from });
+  const good = (from, c = copy) => sendBack(livePort, { copy: c.copy, token: c.send.token, changes: [] }, { from });
   const GUESSER = '100.64.0.1';
   // Refused for another reason than its token, it isn't counted.
   for (let i = 0; i < 12; i++) assert.equal((await good(GUESSER, closed)).status, 403);
@@ -283,10 +285,10 @@ test('ten bad tokens in ten minutes from one address, and it\'s refused whatever
 });
 
 test('through a proxy here that passes on no address, no one is refused for another\'s bad tokens (gh-375)', async () => {
-  const { port } = await serve({ reviewHosts: [REVIEWER] });
+  const { port, livePort } = await serve({ liveUrl: LIVE_URL });
   const { copy } = await issue(port);
-  for (let i = 0; i < 30; i++) assert.equal((await sendBack(port, { copy: copy.copy, token: 'x'.repeat(43), changes: [] })).status, 403);
-  assert.equal((await sendBack(port, { copy: copy.copy, token: copy.send.token, changes: [] })).status, 422);
+  for (let i = 0; i < 30; i++) assert.equal((await sendBack(livePort, { copy: copy.copy, token: 'x'.repeat(43), changes: [] })).status, 403);
+  assert.equal((await sendBack(livePort, { copy: copy.copy, token: copy.send.token, changes: [] })).status, 422);
 });
 
 test('who sent a request is the address it came from, or, from this machine, the last a proxy here passed on (gh-375)', () => {
@@ -304,35 +306,52 @@ test('who sent a request is the address it came from, or, from this machine, the
   for (const none of ['', 'unknown', '100.64.0.1, 127.0.0.1', '100.64.0.1,']) assert.equal(from('127.0.0.1', none), null, none);
 });
 
-test('CORS is open for the endpoint only, a reviewer\'s name reaches only it, and the app\'s own names reach all as before', async () => {
-  const { port, framePort } = await serve({ reviewHosts: [REVIEWER], allowHosts: ['my-nas'] });
+test('the live port has live pages and what\'s sent to them, by any name, and nothing else of reader\'s; the app\'s port has neither (gh-326)', async () => {
+  const { port, framePort, livePort } = await serve({ allowHosts: ['my-nas'] });
   const { copy } = await issue(port);
   const json = { 'Content-Type': 'application/json' };
-  // At the reviewer's name, nothing but the endpoint: not the app, its API, the files, nor the frames.
-  const refusals = [
+  const crossSite = { Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' };
+  // Not the app, its API, the files, nor the frames, though it's asked for as this machine.
+  for (const r of [
     { url: '/' },
     { url: '/index.html' },
+    { url: '/preview.html' },
     { url: '/api/info' },
     { url: '/api/tree' },
     { url: '/api/file?path=story.md' },
     { url: '/content/story.md' },
-    { url: '/api/send-back/' },
-    { url: '/api/send-back/../tree' },
-    { url: '/api/send-backs' },
+    { url: '/live' },
+    { url: '/live/../api/tree' },
+    { url: '/live/%2e%2e/api/tree' },
     { method: 'PUT', url: '/api/file', headers: json, body: JSON.stringify({ path: 'story.md', text: 'gone' }) },
     { method: 'POST', url: '/api/import', headers: json, body: JSON.stringify({ html: '' }) },
-    { method: 'POST', url: '/api/merge', headers: json, body: JSON.stringify({ path: 'story.md' }) },
     { method: 'POST', url: '/api/review-copy/close', headers: json, body: JSON.stringify({ copy: copy.copy }) },
     { method: 'OPTIONS', url: '/api/file' },
-  ];
-  for (const r of refusals) {
-    const res = await request(port, { host: REVIEWER, ...r });
-    assert.equal(res.status, 403, `${r.method ?? 'GET'} ${r.url}`);
-    assert.equal(res.text, 'forbidden host');
-    assert.equal(res.headers['access-control-allow-origin'], undefined);
+  ]) {
+    for (const host of ['127.0.0.1', 'my-nas', REVIEWER]) {
+      const res = await request(livePort, { host, ...r });
+      assert.equal(res.status, 403, `${host} ${r.method ?? 'GET'} ${r.url}`);
+      assert.equal(res.text, 'request refused');
+      assert.equal(res.headers['access-control-allow-origin'], undefined);
+    }
   }
-  assert.equal((await request(framePort, { host: REVIEWER, url: '/preview.html' })).status, 403, 'nor the frames');
-  assert.equal((await request(port, { host: 'elsewhere.example', url: '/api/send-back', method: 'POST' })).status, 403, 'nor a name not given');
+  // Nothing at an address like theirs that isn't one.
+  for (const url of ['/live/', '/live/short', `/live/${copy.copy}/`, `/live/${copy.copy}/change`, `/live/${copy.copy}/changes/`, `/live/${copy.copy}`]) {
+    assert.equal((await request(livePort, { url })).status, 404, url);
+  }
+
+  // Neither is on the app's port, or the frames', old address or new.
+  for (const at of [port, framePort]) {
+    for (const url of [`/live/${copy.copy}`, `/r/${copy.copy}`]) assert.equal((await request(at, { url })).status, 404, url);
+    for (const url of [`/live/${copy.copy}/changes`, '/api/send-back']) {
+      const res = await request(at, { method: 'POST', url, headers: json, body: JSON.stringify({ copy: copy.copy, token: copy.send.token, changes: [aside('a1')] }) });
+      assert.ok([403, 404, 405].includes(res.status), `${url} ${res.status}`);
+    }
+  }
+
+  // Nor can a live page, another port and so another origin of the same site, reach the app's API.
+  const fromLive = { Origin: `http://127.0.0.1:${livePort}`, 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' };
+  assert.equal((await request(port, { url: '/api/tree', headers: fromLive })).status, 403);
 
   // The app's own names reach the API as before, which still answers no other origin.
   for (const host of ['127.0.0.1', 'my-nas']) {
@@ -340,7 +359,6 @@ test('CORS is open for the endpoint only, a reviewer\'s name reaches only it, an
     assert.equal(tree.status, 200);
     assert.equal(tree.headers['access-control-allow-origin'], undefined);
   }
-  const crossSite = { Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' };
   const foreign = await request(port, { host: 'my-nas', method: 'POST', url: '/api/import', headers: { ...json, ...crossSite }, body: JSON.stringify({ html: '' }) });
   assert.equal(foreign.status, 403);
   assert.equal(foreign.headers['access-control-allow-origin'], undefined);
@@ -349,20 +367,27 @@ test('CORS is open for the endpoint only, a reviewer\'s name reaches only it, an
   const preflight = await request(port, { method: 'OPTIONS', url: '/api/import', headers: { Origin: 'null', 'Access-Control-Request-Method': 'POST' } });
   assert.equal(preflight.status, 405);
   assert.equal(preflight.headers['access-control-allow-origin'], undefined);
-  // The endpoint answers one, for a browser that asks, as for a device on the reviewer's network.
-  const asked = await request(port, { host: REVIEWER, method: 'OPTIONS', url: '/api/send-back', headers: { Origin: 'null', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Private-Network': 'true' } });
+  // What's sent answers one, for a browser that asks, as for a device on the reviewer's network.
+  const asked = await request(livePort, { host: REVIEWER, method: 'OPTIONS', url: `/live/${copy.copy}/changes`, headers: { Origin: 'null', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Private-Network': 'true' } });
   assert.equal(asked.status, 204);
   assert.equal(asked.headers['access-control-allow-origin'], '*');
   assert.equal(asked.headers['access-control-allow-private-network'], 'true');
   assert.equal(asked.headers['access-control-allow-headers'], undefined, 'nothing but a simple request');
 });
 
-test('a reviewer\'s name is a name or an origin, and never one reader answers to in full', () => {
-  assert.deepEqual(reviewHostsOf(['Review.Example']), [{ name: 'review.example', origin: undefined }]);
-  assert.deepEqual(reviewHostsOf(['https://review.example:8443']), [{ name: 'review.example', origin: 'https://review.example:8443' }]);
-  for (const bad of ['localhost', '127.0.0.1', '[::1]', 'http://localhost:8734', 'ftp://review.example', 'https://review.example/path', 'https://u:p@review.example', 'a b', 'https://']) {
-    assert.throws(() => reviewHostsOf([bad]), TypeError, bad);
+test('a review is of the copy in the address it\'s sent to, whatever it says it is', async () => {
+  const { port, livePort } = await serve({ liveUrl: LIVE_URL });
+  const { copy } = await issue(port);
+  const { copy: other } = await issue(port);
+  const res = await request(livePort, { method: 'POST', url: `/live/${other.copy}/changes`, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ copy: copy.copy, token: copy.send.token, changes: [aside('a1')] }) });
+  assert.equal(res.status, 403);
+});
+
+test('--live-url is an address on the web, with a path a proxy takes off or none (gh-326)', () => {
+  assert.equal(liveUrlOf('https://Review.Example'), 'https://review.example');
+  assert.equal(liveUrlOf(' https://review.example:8443/ '), 'https://review.example:8443');
+  assert.equal(liveUrlOf('https://review.example/reader/'), 'https://review.example/reader');
+  for (const bad of ['', 'review.example', 'ftp://review.example', 'https://u:p@review.example', 'https://review.example/?a=1', 'https://review.example/#a', 'https://']) {
+    assert.throws(() => liveUrlOf(bad), /an address like https:\/\/review\.example\.com/, bad);
   }
-  assert.throws(() => reviewHostsOf(['my-nas'], new Set(['127.0.0.1', 'my-nas'])), /answers to in full/);
-  assert.throws(() => createServer({ root: os.tmpdir(), allowHosts: ['my-nas'], reviewHosts: ['MY-NAS'] }), /answers to in full/);
 });

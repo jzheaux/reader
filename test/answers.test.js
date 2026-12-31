@@ -217,7 +217,7 @@ test('import refuses an answer that changes the copy\'s text, or a line whose te
 
 test('a review POSTed back carries its answers beside its asides, each checked', async () => {
   const { file, reviews } = folder();
-  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: 'https://reader.example/api/send-back' });
+  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: (id) => `https://reader.example/live/${id}/changes` });
   const { copy, send } = copyOf(html);
   const src = sourceOf(html);
   const thread = { kind: 'aside', id: 's1', line: lineOf(src, '- ( ) No'), lineText: '- ( ) No, because [@ why]', alias: 'm', topics: [], text: 'Which no?' };
@@ -272,7 +272,7 @@ test('a copy sent for comments only draws its form shut, takes no answer, and ha
   const { file, reviews } = folder('mode: commenting\n');
   const { progressOf } = await import('../src/progress.js');
   assert.deepEqual(progressOf(fs.readFileSync(file, 'utf8')), { done: 0, of: 0 }, 'its boxes aren\'t the reviewer\'s');
-  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: 'https://reader.example/api/send-back' });
+  const { html } = await reviews.exportCopy('walk.maria.md', { writer: 'Josh', send: (id) => `https://reader.example/live/${id}/changes` });
   assert.deepEqual(copyOf(html).modes, { commenting: true, filling: false });
   const p = await open(html);
   assert.match(p.$('.rv-said').textContent, /Write an aside beside any line/);

@@ -341,7 +341,7 @@ test('a change to an aside that isn\'t the reviewer\'s is refused, POSTed or imp
   const file = path.join(dir, 'story.draft.md');
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('The dog ran down the lane.\n', 'The dog ran down the lane.\n~m [ ] Whose dog?\n~~# Mine.\n'));
   const before = fs.readFileSync(file, 'utf8');
-  const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: 'http://127.0.0.1:1/api/send-back' });
+  const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
   const { send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
   const on = (start) => before.split('\n').findIndex((l) => l.startsWith(start));
   const no = (change, why) => assert.throws(() => r.receive({ copy, changes: [{ id: 'c1aaaa', alias: 'm', topics: [], ...change }] }, send.token), why);

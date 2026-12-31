@@ -19,21 +19,24 @@
  *   GET  /api/export?path=     the document as one HTML file, to save
  *   POST /api/export           { path, drawn? } -> the same, with what the preview frame drew set into it
  *                              a branch in a review mode as a review copy, `story.review.html` (src/review.js);
- *                              served beyond this machine, its Send back sends here (`sendBackFor`, #69)
+ *                              served beyond this machine, its Send back sends to the live port (`sendBackFor`, #69)
  *   POST /api/review-copy/close   { copy } -> { copy, open: false }: no review of it is taken from now on
  *   POST /api/import           { html } -> { path, copy, asides }: a review copy sent back as a file, its reviewer's asides
  *                              taken into its branch; refused, 422, naming what's wrong
  *   POST /api/merge            { path } -> { path, merged, trash }: a branch merged into its main version (src/merge.js)
  *   POST /api/live-link        { path } -> { url, local }: where a branch with `live-until:` is served as a live review
  *                              page, as a reviewer reaches it; `local` when only this machine can
- *   GET  /r/<id>               a live review page (src/review.js), drawn from its branch as it is now; 404 once it
- *                              isn't live; reached at any name reader answers to, a reviewer's (`--review-host`) too
  *   POST /api/render           { text, path? } -> { css, body, title, deck }
  *                              { text, path?, pages: true } -> for a deck, { css, title, notes, deck, pages: [{ body, line }] }
  *   POST /api/slides           { text, path? } -> { css, title, slides: [{ body, notes, notesHtml, line, at, budget, plan, transition }], end }
  *   GET  /content/<path>       raw bytes (PDFs, images a note links to)
- *   POST /api/send-back        a review sent back from its copy's page, `{ copy, token, changes }` as text/plain:
- *                              its own door, below (#69)
+ *
+ * And on the live port, a listener of its own (`live`), these two and nothing
+ * else (gh-326):
+ *
+ *   GET  /live/<id>            a live page (src/review.js), drawn from its branch as it is now; 404 once it isn't live
+ *   POST /live/<id>/changes    what's sent to it, or back from the review copy of that id, `{ token, changes, base? }`
+ *                              as text/plain (`takeChanges`, #69)
  *
  * In dev mode (`dev`), a path starting `$reader/` is in reader's own folder,
  * not the content root: read, never written, and nowhere else (gh-263).
@@ -47,15 +50,16 @@
  * Who may ask for what is one ordered list of rules (src/rules.js), which
  * decides every request before any route here is looked at.
  *
- * A name given in `reviewHosts` (`--review-host`) is one a reviewer reaches
- * reader by, and reaches only a live page and /api/send-back by: every other
- * route there is refused as a name not given is. The second is a door of its own
- * (`sendBack`): the one the API answers from any origin (a page opened from a
- * file sends `Origin: null`), and as text/plain, a simple request, with no
- * preflight; the copy's token is what lets a review in, never the origin. It
- * takes a review of a copy still open with that copy's token and nothing
- * else, a small body, and so many sends a link at a time; an address that
- * sends bad tokens is refused for a while (src/limits.js, gh-375).
+ * The live port is the one that may be let out beyond the machines you
+ * trust: it has none of the app, its API or your files, so letting it out
+ * lets out nothing but live pages, by whatever name it's asked for. What
+ * lets someone in there is the page's id, and to send, its token, never the
+ * origin: it answers any (a review copy opened from a file sends `Origin:
+ * null`), and takes text/plain, a simple request, with no preflight. It
+ * takes changes to a live page, or a review of a copy still open, a small
+ * body, and so many sends a link at a time; an address that sends bad tokens
+ * is refused for a while (src/limits.js, gh-375). It's another origin than
+ * the app's, so a live page can't reach the API either.
  *
  * Nor another site's page: a request it makes says so (Sec-Fetch-Site), and
  * one for the API or a file of the user's is refused, but for a link followed
@@ -123,12 +127,10 @@ const STATIC_REAL = fs.realpathSync.native(STATIC_DIR);
 
 const MAX_BODY = 20 * 1024 * 1024;
 
-// The review endpoint (#69): where, and how big a review may be. How many
-// may be sent is src/limits.js's.
-const SEND_BACK = '/api/send-back';
-// Where a live review page is served, `/r/<id>` (src/review.js).
-const LIVE = '/r/';
-const LIVE_ID = /^\/r\/([A-Za-z0-9_-]{16,64})$/;
+// Where a live page is served, on its own port (src/review.js), where its
+// changes are sent, and how big what's sent may be. How many may be is
+// src/limits.js's.
+const LIVE_ROUTE = /^\/live\/([A-Za-z0-9_-]{16,64})(\/changes)?$/;
 const SEND_BODY = 1024 * 1024;
 
 const TYPES = {
@@ -277,11 +279,13 @@ const CONTENT_TYPES = { ...TYPES, '.js': TYPES['.txt'], '.mjs': TYPES['.txt'] };
 const CONTENT_SANDBOX = { 'Content-Security-Policy': 'sandbox' };
 
 /**
- * `now` is the clock a record is judged by. `server` is the app; `frames`,
- * the preview frames' second port, listens once it does (`listenFrames`), and
- * closes with it.
+ * `now` is the clock a record is judged by. `liveUrl` is the address in
+ * front of the live port, a proxy's, for the links reader makes. `server` is
+ * the app; `frames`, the preview frames' second port, and `live`, live
+ * pages' own, listen once it does (`listenFrames`, `listenLive`), and close
+ * with it.
  */
-export function createServer({ root, allowHosts = [], reviewHosts = [], now = Date.now, dayStarts = 0, soundfont = {}, dev = false, restarts = false, writer }) {
+export function createServer({ root, allowHosts = [], liveUrl = null, now = Date.now, dayStarts = 0, soundfont = {}, dev = false, restarts = false, writer }) {
   const content = createContent(root);
   const reviews = createReviews(content);
   // Who's writing, by git, unless told (a test): asked now, not waited on.
@@ -310,9 +314,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   // Which reader this is, worked out now, while nothing's waiting on it.
   const known = version();
   const hosts = new Set([...LOOPBACK, ...allowHosts.map((h) => h.toLowerCase())]);
-  // The names a reviewer reaches the review endpoint by, and nothing else.
-  const reviewing = reviewHostsOf(reviewHosts, hosts);
-  const reviewOnly = new Set(reviewing.map((r) => r.name));
+  const front = liveUrl === null ? null : liveUrlOf(liveUrl);
   const sends = limiter(LINK_SENDS, now);
   const badTokens = lockout(BAD_TOKENS, now);
 
@@ -329,10 +331,14 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   });
   const server = listener(handle);
   const frames = listener((req, res) => {
-    if (refused(req, res, 'frames', whose(nameOf(req)))) return undefined;
+    if (refused(req, res, 'frames')) return undefined;
     return serveFrame(open(res), req, 'port');
   });
-  server.on('close', () => frames.close());
+  const live = listener((req, res) => (refused(req, res, 'live') ? undefined : handleLive(req, res)));
+  server.on('close', () => {
+    frames.close();
+    live.close();
+  });
 
   // The frames' port is as far from the app's as the browser sees them as it
   // is here, so both can be published elsewhere together (Docker's -p).
@@ -388,14 +394,11 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     }
   }
 
-  // Whose name a request asked for reader by, for the rules.
-  const whose = (host) => (hosts.has(host) ? 'ours' : reviewOnly.has(host) ? 'reviewer' : null);
-
   // Every request is the rules' to let through (src/rules.js), before any
   // route is looked at. One they don't is answered here, 403.
-  function refused(req, res, on, as) {
-    const ok = allowed(asking(req, { on, as, path: routeOf(req) }));
-    if (!ok) send(res, 403, as === 'ours' ? 'request refused' : 'forbidden host', 'text/plain');
+  function refused(req, res, on, ours = hosts.has(nameOf(req))) {
+    const ok = allowed(asking(req, { on, ours, path: routeOf(req) }));
+    if (!ok) send(res, 403, ours || on === 'live' ? 'request refused' : 'forbidden host', 'text/plain');
     return !ok;
   }
 
@@ -405,13 +408,11 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   async function handle(req, res) {
     const host = nameOf(req);
     // The frames' name on the app's port, which is this machine's too.
-    if (host === FRAME_HOST) return refused(req, res, 'frames', 'ours') ? undefined : serveFrame(open(res), req, 'name');
-    if (refused(req, res, 'app', whose(host))) return undefined;
+    if (host === FRAME_HOST) return refused(req, res, 'frames', true) ? undefined : serveFrame(open(res), req, 'name');
+    if (refused(req, res, 'app')) return undefined;
 
     const url = urlOf(req);
     const route = url.pathname;
-    if (route === SEND_BACK) return sendBack(req, res);
-    if (route.startsWith(LIVE)) return serveLive(req, res, route);
     // The same machine, by the one loopback name a policy can't name; by
     // localhost, which is ::1 too, when that's all that's listened on.
     if (host === '[::1]') {
@@ -536,7 +537,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     if (route === '/api/live-link' && req.method === 'POST') {
       const { id } = reviews.liveLink(body.path, { writer: await writing, now: now() });
       const at = reachable(req);
-      return sendJson(res, { url: `${at.origin}${LIVE}${id}`, local: at.local });
+      return sendJson(res, { url: `${at.url}/live/${id}`, local: at.local });
     }
     if (route === '/api/restore' && req.method === 'POST') return sendJson(res, content.restore(body.trash));
     if (route === '/api/extract' && req.method === 'POST') return sendJson(res, content.extract(body.path, body));
@@ -545,52 +546,57 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   }
 
   /**
-   * Where a review copy issued at `req` sends its review back: a reviewer's
-   * name for reader, or, serving beyond this machine, the name the writer
-   * has it by, or else the first other it answers to; the app's port as the
-   * writer has it. Null on this machine alone, and the copy saves a file.
-   * Not by an IPv6 address, which a page's policy can't name.
+   * Where a review copy issued at `req` sends its review back, by the
+   * copy's id. Null on this machine alone, and the copy saves a file.
    */
   function sendBackFor(req) {
-    const at = reachable(req);
-    return at.local ? null : `${at.origin}${SEND_BACK}`;
+    const at = live.listening ? reachable(req) : { local: true };
+    return at.local ? null : (id) => `${at.url}/live/${id}/changes`;
   }
 
   /**
-   * The origin a reviewer reaches this reader by, for a page of the app's
-   * at `req`: as `sendBackFor` says, `{ origin, local }`, `local` when
-   * there's no name but this machine's, and `origin` this machine's then.
+   * The address others reach the live port by, for a page of the app's at
+   * `req`: `{ url, local }`. The one given, `liveUrl`; else the name the
+   * writer has the app by, or, that being this machine's, the first other it
+   * answers to; `local` when there's none. Never an IPv6 address, which a
+   * page's policy can't name. The port is as far from the app's there as it
+   * is here, as the frames' is.
    */
   function reachable(req) {
-    const [review] = reviewing;
-    if (review) return { origin: review.origin ?? `http://${review.name}:${portOf(req)}`, local: false };
+    if (front) return { url: front, local: false };
+    if (!live.listening) throw Object.assign(new Error('live pages aren\'t being served'), { status: 503 });
+    const { port } = live.address();
+    const at = /:\d+$/.test(req.headers.host ?? '') ? portOf(req) + port - server.address().port : port;
     const name = nameOf(req);
     const other = LOOPBACK.has(name) || name.startsWith('[') ? allowHosts.map((h) => h.toLowerCase()).find((h) => !LOOPBACK.has(h) && !h.startsWith('[')) : name;
-    if (other) return { origin: `http://${other}:${portOf(req)}`, local: false };
-    return { origin: `http://${name.startsWith('[') ? '127.0.0.1' : name}:${portOf(req)}`, local: true };
+    if (other) return { url: `http://${other}:${at}`, local: false };
+    return { url: `http://${name.startsWith('[') ? '127.0.0.1' : name}:${at}`, local: true };
+  }
+
+  // The live port's two routes, by the id in the address.
+  function handleLive(req, res) {
+    const [, id, changes] = LIVE_ROUTE.exec(routeOf(req)) ?? [];
+    if (changes) return takeChanges(req, res, id);
+    return serveLive(req, res, id);
   }
 
   /**
-   * A live review page (src/review.js), at any name reader answers to:
-   * drawn from its branch as it is now, sending its asides to this same
-   * origin's door, or a reviewer's name for reader's, if it was reached by
-   * one with an origin of its own (a proxy's). 404, saying no more, for
-   * one that isn't, or is no longer, live.
+   * A live page (src/review.js), drawn from its branch as it is now. It
+   * sends to the address it was opened at, by a relative one, as only the
+   * browser knows what that is behind a proxy. 404, saying no more, for one
+   * that isn't, or is no longer, live.
    */
-  async function serveLive(req, res, route) {
+  async function serveLive(req, res, id) {
     if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'method not allowed', 'text/plain', { Allow: 'GET' });
-    const id = LIVE_ID.exec(route)?.[1];
-    const host = nameOf(req);
-    const by = reviewing.find((r) => r.name === host);
-    const origin = by?.origin ?? `http://${host.startsWith('[') ? '127.0.0.1' : host}:${portOf(req)}`;
-    const page = id && await reviews.livePage(id, { send: `${origin}${SEND_BACK}`, writer: await writing, now: now() });
+    const page = id && await reviews.livePage(id, { send: `${id}/changes`, writer: await writing, now: now() });
     if (!page) return send(res, 404, 'not found', 'text/plain');
     return send(res, 200, page.html, TYPES['.html'], { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
   }
 
   /**
-   * The review endpoint (#69): a review sent back from its copy's page, as
-   * text/plain, `{ copy, token, changes }`, from anywhere that can reach it.
+   * Changes sent to the live page `id`, or a review sent back from the
+   * copy of that id (#69), as text/plain, `{ token, changes, base? }`, from
+   * anywhere that can reach it.
    * Its answers may be read by any origin, as nothing but the token lets a
    * review in, and nothing in an answer is worth more than the review sent.
    * Refused: anything from an address that has sent too many bad tokens, or
@@ -598,7 +604,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
    * text/plain, 415; a token that isn't the copy's, or a copy closed, 403;
    * and a review `importReview` refuses, 422.
    */
-  async function sendBack(req, res) {
+  async function takeChanges(req, res, id) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     open(res);
     const sender = senderOf(req);
@@ -616,18 +622,18 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     if (req.method !== 'POST') return send(res, 405, 'method not allowed', 'text/plain', { Allow: 'POST' });
     if (!/^text\/plain\s*(;|$)/i.test(req.headers['content-type'] || '')) return send(res, 415, 'expected text/plain', 'text/plain');
     const body = await readJson(req, SEND_BODY);
-    if (typeof body.copy !== 'string' || typeof body.token !== 'string' || !Array.isArray(body.changes) || (body.base != null && typeof body.base !== 'string')) {
-      throw badRequest('A review sent back is { copy, token, changes }, and a live page\'s its base too');
+    if (typeof body.token !== 'string' || !Array.isArray(body.changes) || (body.base != null && typeof body.base !== 'string')) {
+      throw badRequest('What\'s sent is { token, changes }, and a live page\'s its base too');
     }
     // Only a bad token is a failure to let in: a review refused for
     // another reason, such as a closed copy, came from someone who had it.
-    if (reviews.holds(body.copy, body.token)) {
-      const wait = sends(body.copy);
+    if (reviews.holds(id, body.token)) {
+      const wait = sends(id);
       if (wait) return tooMany(res, wait);
     } else badTokens.failed(sender);
     let taken;
     try {
-      taken = reviews.receive({ copy: body.copy, changes: body.changes, ...(body.base != null && { base: body.base }) }, body.token, { now: now() });
+      taken = reviews.receive({ copy: id, changes: body.changes, ...(body.base != null && { base: body.base }) }, body.token, { now: now() });
     } catch (err) {
       if (err.status && err.status !== 500) throw err;
       // What went wrong here is the writer's to see, not the sender's.
@@ -691,7 +697,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     return sendFile(res, abs, csp ? { 'Content-Security-Policy': POLICY(csp) } : {});
   }
 
-  return { server, frames, content };
+  return { server, frames, live, content };
 }
 
 /**
@@ -699,26 +705,31 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
  * the same address: on `port`, or 0 for any; and, `anyPort`, on any that's
  * free when `port` isn't. Resolves to the port it's on.
  */
-export function listenFrames({ server, frames }, port = 0, { anyPort = false } = {}) {
+export const listenFrames = ({ server, frames }, port, opts) => listenBeside(server, frames, port, opts);
+
+/** Listens `live`, live pages' own port, as `listenFrames` does the frames'. */
+export const listenLive = ({ server, live }, port, opts) => listenBeside(server, live, port, opts);
+
+function listenBeside(server, one, port = 0, { anyPort = false } = {}) {
   const { address } = server.address();
   return new Promise((resolve, reject) => {
     const listening = () => {
-      frames.off('error', failed);
-      resolve(frames.address().port);
+      one.off('error', failed);
+      resolve(one.address().port);
     };
     const failed = (err) => {
       if (anyPort && port !== 0 && err.code === 'EADDRINUSE') {
         port = 0;
-        frames.listen(0, address);
+        one.listen(0, address);
         return;
       }
-      frames.off('listening', listening);
-      frames.off('error', failed);
+      one.off('listening', listening);
+      one.off('error', failed);
       reject(err);
     };
-    frames.once('listening', listening);
-    frames.on('error', failed);
-    frames.listen(port > 65535 ? 0 : port, address);
+    one.once('listening', listening);
+    one.on('error', failed);
+    one.listen(port > 65535 ? 0 : port, address);
   });
 }
 
@@ -772,34 +783,21 @@ function sendFile(res, abs, headers) {
 }
 
 /**
- * The names a reviewer reaches reader by (`--review-host`): each a name, or
- * an origin, `https://name` or `http://name:port`, where a proxy in front of
- * reader takes it in, `{ name, origin }`. Never one reader answers to in
- * full, `hosts`, which would let a reviewer at it reach everything.
+ * The address in front of the live port (`--live-url`), as links are made
+ * from it: `https://review.example.com`, or one with a path a proxy takes
+ * off, with no slash at its end.
  */
-export function reviewHostsOf(list, hosts = new Set(LOOPBACK)) {
-  return list.map((given) => {
-    const value = String(given).trim();
-    let name = value.toLowerCase();
-    let origin;
-    if (value.includes('://')) {
-      let url;
-      try {
-        url = new URL(value);
-      } catch {
-        throw new TypeError(`a review host is a name or an origin like https://name: ${value}`);
-      }
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
-        throw new TypeError(`a review host is a name or an origin like https://name, with nothing after it: ${value}`);
-      }
-      ({ hostname: name, origin } = url);
-    }
-    if (!name || /[\s/?#@]/.test(name)) throw new TypeError(`a review host is a name or an origin like https://name: ${value}`);
-    if (hosts.has(name) || LOOPBACK.has(name)) {
-      throw new TypeError(`${name} is a name reader answers to in full (this machine's, or one of --host, --allow-host or --tailscale), so it can't be a reviewer's too`);
-    }
-    return { name, origin };
-  });
+export function liveUrlOf(given) {
+  let url;
+  try {
+    url = new URL(String(given).trim());
+  } catch {
+    url = null;
+  }
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new TypeError(`must be an address like https://review.example.com, not ${given}`);
+  }
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 
 function tooMany(res, seconds) {

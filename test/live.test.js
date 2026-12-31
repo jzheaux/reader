@@ -1,6 +1,6 @@
 /**
  * Live review pages (gh-325): a branch in
- * `mode: commenting` with `live-until:` is served at `/r/<id>`, an address
+ * `mode: commenting` with `live-until:` is served at `/live/<id>`, on a port of its own, an address
  * made once for it, drawn from the branch as it is on each load, and takes
  * each aside as it's written into the branch, till `live-until` passes,
  * the branch is merged or trashed, or its `open-until` closes it.
@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createContent } from '../src/content.js';
 import { createReviews } from '../src/review.js';
-import { createServer } from '../src/server.js';
+import { createServer, listenLive } from '../src/server.js';
 import { liveOf, untilTime, dropBranchKeys } from '../src/branches.js';
 import { mergeInto } from '../src/merge.js';
 import { render } from '../src/render.js';
@@ -79,7 +79,7 @@ test('a live branch has one address, made the first time, and none when it is no
 test('the live page is drawn from the branch as it is now, and gone once live-until passes, or the branch is merged or trashed', async () => {
   const { dir, file, content, reviews } = folder();
   const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
-  const first = await reviews.livePage(id, { send: 'http://127.0.0.1:1/api/send-back', writer: 'Josh', now: NOW });
+  const first = await reviews.livePage(id, { send: 'x/changes', writer: 'Josh', now: NOW });
   const copy = copyOf(first.html);
   assert.equal(copy.copy, id);
   assert.deepEqual(copy.reviewers, [{ alias: 'm', name: 'Maria' }], 'not the writer');
@@ -87,7 +87,7 @@ test('the live page is drawn from the branch as it is now, and gone once live-un
   assert.equal(copy.live.closed, false);
   assert.equal(content.base(copy.live.base), sourceOf(first.html), 'the text it was drawn from, kept');
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('Goodbye.', 'Goodbye.\n~~# Which dog? The brown one.'));
-  const again = await reviews.livePage(id, { send: 'http://127.0.0.1:1/api/send-back', writer: 'Josh', now: NOW });
+  const again = await reviews.livePage(id, { send: 'x/changes', writer: 'Josh', now: NOW });
   assert.match(sourceOf(again.html), /The brown one/, 'the writer\'s edit, on the next load');
   assert.equal(await reviews.livePage(id, { send: 'x', writer: 'Josh', now: Date.parse('2026-11-25T00:00:01') }), null, 'past live-until');
   assert.equal(await reviews.livePage('A'.repeat(22), { send: 'x', now: NOW }), null, 'an address never made');
@@ -150,58 +150,67 @@ async function serve(dir, opts = {}) {
   const made = createServer({ root: dir, now: () => NOW, writer: 'Josh', ...opts });
   await new Promise((r) => made.server.listen(0, '127.0.0.1', r));
   after(() => made.server.close());
-  return made.server.address().port;
+  return { port: made.server.address().port, livePort: await listenLive(made) };
 }
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-test('the server lists a live branch, gives its link as a reviewer reaches it, serves it at /r/<id>, and takes its asides by the same door', async () => {
+test('the server lists a live branch, gives its link as a reviewer reaches it, serves it at /live/<id> on the live port, and takes its asides there', async () => {
   const { dir, file } = folder();
-  const port = await serve(dir, { allowHosts: ['mac.tail.ts.net'] });
+  const { port, livePort } = await serve(dir, { allowHosts: ['mac.tail.ts.net'] });
   const tree = JSON.parse((await request(port, { url: '/api/tree' })).text);
   assert.deepEqual(tree.files.find((f) => f.path === 'story.maria.md').live, { until: '2026-11-24', at: new Date(2026, 10, 25).getTime(), live: true, why: null });
   assert.equal(tree.files.find((f) => f.path === 'story.md').live, undefined);
   const link = JSON.parse((await request(port, { url: '/api/live-link', ...json({ path: 'story.maria.md' }) })).text);
-  assert.match(link.url, new RegExp(`^http://mac\\.tail\\.ts\\.net:${port}/r/[A-Za-z0-9_-]{22}$`));
+  assert.match(link.url, new RegExp(`^http://mac\\.tail\\.ts\\.net:${livePort}/live/[A-Za-z0-9_-]{22}$`));
   assert.equal(link.local, false);
   const at = new URL(link.url).pathname;
-  const page = await request(port, { host: 'mac.tail.ts.net', url: at });
+  const page = await request(livePort, { host: 'mac.tail.ts.net', url: at });
   assert.equal(page.status, 200);
   assert.equal(page.headers['cache-control'], 'no-store');
   const copy = copyOf(page.text);
-  assert.equal(copy.send.url, `http://mac.tail.ts.net:${port}/api/send-back`, 'back to the name it was reached by');
-  const sent = await request(port, {
-    host: 'mac.tail.ts.net', method: 'POST', url: '/api/send-back', headers: { 'Content-Type': 'text/plain' },
+  // To the address it was opened at, whatever that is, and its policy lets it reach no other origin.
+  assert.equal(new URL(copy.send.url, link.url).href, `${link.url}/changes`);
+  assert.equal(new URL(copy.send.url, `https://review.example/reader${at}`).href, `https://review.example/reader${at}/changes`);
+  assert.match(page.text.replace(/&#39;/g, "'"), /connect-src 'self'[;"]/);
+  const sent = await request(livePort, {
+    host: 'mac.tail.ts.net', method: 'POST', url: `${at}/changes`, headers: { 'Content-Type': 'text/plain' },
     body: JSON.stringify({ copy: copy.copy, token: copy.send.token, base: copy.live.base, changes: [aside(sourceOf(page.text), 'Goodbye.', 'd1aaaaaaaaaaaaaa', 'Too soon.')] }),
   });
   assert.equal(sent.status, 200, sent.text);
   assert.match(fs.readFileSync(file, 'utf8'), /^Goodbye\.\n~m \[ \] Too soon\.$/m);
-  assert.equal((await request(port, { url: '/r/AAAAAAAAAAAAAAAAAAAAAA' })).status, 404);
-  assert.equal((await request(port, { method: 'POST', url: at })).status, 405);
-  assert.equal((await request(port, { host: 'elsewhere.example', url: at })).status, 403, 'a name reader doesn\'t answer to');
+  assert.equal((await request(livePort, { url: '/live/AAAAAAAAAAAAAAAAAAAAAA' })).status, 404);
+  assert.equal((await request(livePort, { method: 'POST', url: at })).status, 405);
+  assert.equal((await request(livePort, { host: 'elsewhere.example', url: at })).status, 200, 'by any name, as a proxy may pass on its own');
+  assert.equal((await request(port, { url: at })).status, 404, 'not on the app\'s port');
   await request(port, { url: '/api/trash', ...json({ path: 'story.maria.md' }) });
-  assert.equal((await request(port, { url: at })).status, 404, 'trashed, gone');
+  assert.equal((await request(livePort, { url: at })).status, 404, 'trashed, gone');
 });
 
-test('on this machine alone, the link says so; a reviewer\'s name reaches the live page too, and nothing else', async () => {
+test('on this machine alone, the link says so; with an address in front of the live port, it\'s that one (gh-326)', async () => {
   const { dir } = folder();
-  const local = await serve(dir);
-  const link = JSON.parse((await request(local, { url: '/api/live-link', ...json({ path: 'story.maria.md' }) })).text);
+  const linkAt = async (port, host) => {
+    const { method, headers, body } = json({ path: 'story.maria.md' });
+    return JSON.parse((await request(port, { method, body, headers: { ...headers, ...(host && { Host: host }) }, url: '/api/live-link' })).text);
+  };
+  const { port, livePort } = await serve(dir);
+  const link = await linkAt(port);
   assert.equal(link.local, true);
-  assert.match(link.url, new RegExp(`^http://127\\.0\\.0\\.1:${local}/r/`));
-  const port = await serve(dir, { reviewHosts: ['reviewer.example'] });
-  const viaReviewer = JSON.parse((await request(port, { url: '/api/live-link', ...json({ path: 'story.maria.md' }) })).text);
-  assert.equal(viaReviewer.url, `http://reviewer.example:${port}${new URL(link.url).pathname}`, 'the same address, at the reviewer\'s name');
-  const page = await request(port, { host: 'reviewer.example', url: new URL(link.url).pathname });
-  assert.equal(page.status, 200);
-  assert.equal(copyOf(page.text).send.url, `http://reviewer.example:${port}/api/send-back`);
-  assert.equal((await request(port, { host: 'reviewer.example', url: '/api/tree' })).status, 403);
+  assert.match(link.url, new RegExp(`^http://127\\.0\\.0\\.1:${livePort}/live/`));
+  const { pathname } = new URL(link.url);
+  const fronted = await serve(dir, { liveUrl: 'https://review.example.com/reader/', allowHosts: ['my-nas'] });
+  assert.deepEqual(await linkAt(fronted.port), { url: `https://review.example.com/reader${pathname}`, local: false });
+  // Published on other ports, both together, it's as far from the app's as here.
+  const nas = await serve(dir, { allowHosts: ['my-nas'] });
+  const at = 20000;
+  assert.equal((await linkAt(nas.port, `my-nas:${at}`)).url, `http://my-nas:${at + nas.livePort - nas.port}${pathname}`);
+  assert.equal((await linkAt(nas.port, 'my-nas')).url, `http://my-nas:${nas.livePort}${pathname}`, 'a name with no port says nothing of where it is');
 });
 
 /** The live page `html` opened in a browser, as at `url`, with `storage` kept already and `fetch` as given. */
 async function openPage(html, { storage = {}, fetch } = {}) {
   const { page, settle } = await import('./dom.js');
   const vm = await import('node:vm');
-  const window = page(html, { url: 'http://mac.tail.ts.net:8734/r/x' });
+  const window = page(html, { url: 'http://mac.tail.ts.net:8736/live/x' });
   for (const [k, v] of Object.entries(storage)) window.localStorage.setItem(k, v);
   window.fetch = fetch;
   for (const s of window.document.querySelectorAll('script:not([type])')) vm.runInContext(s.textContent, window);
@@ -251,7 +260,7 @@ async function openPage(html, { storage = {}, fetch } = {}) {
 test('the live page sends each aside as it is written, keeps one it couldn\'t send, and sends it later, from a newer page too', async () => {
   const { file, reviews } = folder();
   const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
-  const draw = async () => (await reviews.livePage(id, { send: 'http://mac.tail.ts.net:8734/api/send-back', writer: 'Josh', now: NOW })).html;
+  const draw = async () => (await reviews.livePage(id, { send: 'x/changes', writer: 'Josh', now: NOW })).html;
   let down = false;
   const posted = [];
   // The reader, reached in process; or not reached at all.
@@ -306,7 +315,7 @@ test('past its open-until, the live page is a record: no composer', async () => 
 function reaching({ reviews }) {
   const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
   const link = { down: false, posted: [] };
-  const draw = async () => (await reviews.livePage(id, { send: 'http://mac.tail.ts.net:8734/api/send-back', writer: 'Josh', now: NOW })).html;
+  const draw = async () => (await reviews.livePage(id, { send: 'x/changes', writer: 'Josh', now: NOW })).html;
   const fetch = async (url, init) => {
     if (link.down) throw new TypeError('Failed to fetch');
     const body = JSON.parse(init.body);

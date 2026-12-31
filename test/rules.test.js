@@ -11,14 +11,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { createServer, listenFrames } from '../src/server.js';
+import { createServer, listenFrames, listenLive } from '../src/server.js';
 import { allowed, RULES } from '../src/rules.js';
 
 const TABLE = new URL('./fixtures/who-may-ask.md', import.meta.url);
 const SERVER = new URL('../src/server.js', import.meta.url);
 
 const from = (site, mode, dest) => ({ 'Sec-Fetch-Site': site, 'Sec-Fetch-Mode': mode, 'Sec-Fetch-Dest': dest });
-const REVIEWER = 'reviewer.example';
 
 // Each kind of asker: the name it asks for reader by, and what its browser says of it.
 const ASKERS = {
@@ -28,7 +27,7 @@ const ASKERS = {
   "A preview frame's script": { headers: { Origin: 'null', ...from('same-site', 'cors', 'empty') } },
   "Another site's script": { headers: { Origin: 'https://other.example', ...from('cross-site', 'cors', 'empty') } },
   "Another site's `<script>`": { headers: from('cross-site', 'no-cors', 'script') },
-  "A reviewer, by `--review-host`": { host: REVIEWER, headers: from('none', 'navigate', 'document') },
+  'A live page': { headers: from('same-site', 'cors', 'empty') },
   'A name reader has not been given': { host: 'elsewhere.example', headers: from('same-origin', 'cors', 'empty') },
 };
 
@@ -71,11 +70,21 @@ const ROUTES = [
   ['POST', '/api/a-route-with-no-rule'],
   ['POST', '/'],
   ['DELETE', '/content/note.md'],
-  ['GET', '/r/AAAAAAAAAAAAAAAAAAAAAA'],
-  ['POST', '/api/send-back'],
-  ['OPTIONS', '/api/send-back'],
+  ['GET', '/live/AAAAAAAAAAAAAAAAAAAAAA'],
+  ['POST', '/live/AAAAAAAAAAAAAAAAAAAAAA/changes'],
 ];
 const FRAME_ROUTES = [['GET', '/preview.html'], ['GET', '/preview.js'], ['GET', '/api/tree'], ['POST', '/api/file']];
+const LIVE_ROUTES = [
+  ['GET', '/live/AAAAAAAAAAAAAAAAAAAAAA'],
+  ['POST', '/live/AAAAAAAAAAAAAAAAAAAAAA/changes'],
+  ['OPTIONS', '/live/AAAAAAAAAAAAAAAAAAAAAA/changes'],
+  ['GET', '/'],
+  ['GET', '/app/main.js'],
+  ['GET', '/content/note.md'],
+  ['GET', '/api/tree'],
+  ['PUT', '/api/file', { path: 'new.md', text: '' }],
+  ['GET', '/preview.html'],
+];
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reader-rules-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -83,15 +92,15 @@ fs.writeFileSync(path.join(dir, 'note.md'), '# Note\n');
 fs.writeFileSync(path.join(dir, 'dot.png'), Buffer.from('iVBORw0KGgo=', 'base64'));
 
 async function listening() {
-  const made = createServer({ root: dir, writer: 'Josh', reviewHosts: [REVIEWER], dev: true, restarts: true });
+  const made = createServer({ root: dir, writer: 'Josh', dev: true, restarts: true });
   await new Promise((r) => made.server.listen(0, '127.0.0.1', r));
   after(() => made.server.close());
-  return { port: made.server.address().port, framePort: await listenFrames(made) };
+  return { port: made.server.address().port, framePort: await listenFrames(made), livePort: await listenLive(made) };
 }
 
 function ask(port, { host = '127.0.0.1', headers }, [method, url, body = {}]) {
   const writes = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-  const type = url.endsWith('/send-back') ? 'text/plain' : 'application/json';
+  const type = url.endsWith('/changes') ? 'text/plain' : 'application/json';
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, agent: false, method, path: url, headers: { Host: `${host}:${port}`, ...headers, ...(writes && { 'Content-Type': type }) } }, (res) => {
       res.resume();
@@ -104,7 +113,7 @@ function ask(port, { host = '127.0.0.1', headers }, [method, url, body = {}]) {
 
 /** The table as it is now: a row to a route, a column to an asker, `yes` for one let through to it, whatever it then said. */
 async function whoMayAsk() {
-  const { port, framePort } = await listening();
+  const { port, framePort, livePort } = await listening();
   const names = Object.keys(ASKERS);
   const table = async (at, routes, as = {}) => {
     const rows = [];
@@ -126,6 +135,8 @@ The rules are in \`src/rules.js\`.
 
 ## The app's port
 
+A live page isn't here: its address is let through to a 404, as any the app doesn't have is.
+
 ${await table(port, ROUTES)}
 
 ## The preview frames' address, \`frames.localhost\`
@@ -138,6 +149,12 @@ ${await table(port, FRAME_ROUTES, { host: 'frames.localhost' })}
 ## The preview frames' own port
 
 ${await table(framePort, FRAME_ROUTES)}
+
+## The live port
+
+Anyone's to ask, by any name: the link's id is what lets them in, and to send, the token its page carries, which the route checks.
+
+${await table(livePort, LIVE_ROUTES)}
 `;
 }
 

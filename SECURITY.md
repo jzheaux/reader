@@ -23,6 +23,20 @@ directory it serves, so the network it listens on is the boundary (see
 files outside that directory, running script from a document someone else
 wrote, or a page on another site reading or changing your files are.
 
+## The live port
+
+Live pages, and what's sent to them or back from a review copy, are on a
+port of their own, `--live-port`, by default the app's plus two. It answers
+`GET /live/<id>` and `POST /live/<id>/changes` and nothing else: no app, no
+API, no files. It's the port meant to be let out to people you don't trust
+with your files, so it answers to any name; the page's id, 16 random bytes,
+is what lets someone open it, and the token the page carries, 32, what lets
+them send. Reaching anything else through it is a vulnerability. A live page
+is another origin than the app, so it can't reach the API either.
+
+Who may ask each port for what is one list, `src/rules.js`, and what comes of
+it is a table, `test/fixtures/who-may-ask.md`.
+
 ## The preview frames
 
 A document is drawn in frames apart from the app, so that nothing it brings
