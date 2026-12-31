@@ -138,6 +138,25 @@ test('an aside sent from the live page goes into the branch as it is now, once, 
   assert.equal(copyOf(closed.html).live.closed, true, 'drawn as a record');
 });
 
+test('a deck isn\'t sent as a review copy, nor served or hosted as a live page, saying why', async () => {
+  const { file, reviews } = folder('mode: commenting\nlive-until: 2026-11-24\ntype: slides\n');
+  assert.match(fs.readFileSync(file, 'utf8'), /^type: slides$/m);
+  await assert.rejects(reviews.exportCopy('story.maria.md', { writer: 'Josh' }), /A deck can't be sent as a review copy yet/);
+  assert.throws(() => reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW }), /A deck can't be a live review page yet/);
+  assert.throws(() => reviews.host('story.maria.md', { writer: 'Josh', now: NOW }), /Slides can't be a live review page/);
+});
+
+test('a live page sends 500 asides at most at once, and none of more are taken', async () => {
+  const { file, reviews } = folder();
+  const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
+  const { html } = await reviews.livePage(id, { send: 'x', writer: 'Josh', now: NOW });
+  const { live, send } = copyOf(html);
+  const was = fs.readFileSync(file, 'utf8');
+  const changes = Array.from({ length: 501 }, (_, i) => aside(sourceOf(html), 'Hello.', `c${i}`, 'Hm.'));
+  assert.throws(() => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW }), /500 asides at most at once, not 501/);
+  assert.equal(fs.readFileSync(file, 'utf8'), was);
+});
+
 /** A request to 127.0.0.1:`port` as addressed to `host`. */
 function request(port, { host = '127.0.0.1', method = 'GET', url = '/', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -172,6 +191,9 @@ test('the server lists a live branch, gives its link as a reviewer reaches it, s
   const page = await request(livePort, { host: 'mac.tail.ts.net', url: at });
   assert.equal(page.status, 200);
   assert.equal(page.headers['cache-control'], 'no-store');
+  // Its address is its secret: a link pressed on it doesn't tell the site it goes to, nor does another page frame it.
+  assert.equal(page.headers['referrer-policy'], 'no-referrer');
+  assert.equal(page.headers['x-frame-options'], 'DENY');
   const copy = copyOf(page.text);
   // To the address it was opened at, whatever that is, and its policy lets it reach no other origin.
   assert.equal(new URL(copy.send.url, link.url).href, `${link.url}/changes`);
@@ -189,6 +211,10 @@ test('the server lists a live branch, gives its link as a reviewer reaches it, s
   assert.equal((await request(port, { url: at })).status, 404, 'not on the app\'s port');
   await request(port, { url: '/api/trash', ...json({ path: 'story.maria.md' }) });
   assert.equal((await request(livePort, { url: at })).status, 404, 'trashed, gone');
+  // Another branch of that name is another page: whoever had the old address isn't shown it.
+  fs.writeFileSync(file, MAIN.replace('---\n\nHello.', 'mode: commenting\nlive-until: 2026-11-24\n---\n\nNot for them.'));
+  assert.equal((await request(livePort, { url: at })).status, 404, 'and still gone');
+  assert.notEqual(new URL(JSON.parse((await request(port, { url: '/api/live-link', ...json({ path: 'story.maria.md' }) })).text).url).pathname, at);
 });
 
 test('on this machine alone, the link says so; with an address in front of the live port, it\'s that one (gh-326)', async () => {
