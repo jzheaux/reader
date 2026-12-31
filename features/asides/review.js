@@ -166,8 +166,11 @@ export function applyAsides(sent, changes, { together = false } = {}) {
         from = [line];
       } else now = writeAside(src, { line: at, alias, topics, words, nth, style, reply, box: !reply, apart: together, join: together && reply, text });
     } catch (err) {
-      // Said of the copy's lines, as the change is.
-      const why = String(err.message).replace(/\b(line) \d+/i, `$1 ${line}`);
+      // Said of the copy's lines, as the change is; or, to the reviewer, whose
+      // page shows no line numbers, of what's there.
+      const why = err.carriesOn
+        ? `You already have ${reply ? 'a reply at the end of this thread' : 'an aside about this line'}: press it to add to it`
+        : String(err.message).replace(/\b(line) \d+/i, `$1 ${line}`);
       throw new ReviewError(`${named(c)}: ${why}`, c.id);
     }
     const lines = c.kind === 'aside-delete' ? 0 : now.lines;

@@ -299,7 +299,7 @@ export function writeAside(src, { line, alias = '', topics = [], words, nth, sty
     const last = reply ? thread.replies?.at(-1) : thread.replies?.length ? null : thread;
     const above = last && (reply ? REPLY_RUN : ASIDE_RUN).exec(lines[last.line])?.[1];
     if (last && above === run && (reply || words == null) && !(apart && box)) {
-      if (!join) throw new RangeError(`It would carry on the ${reply ? 'reply' : 'aside'} on line ${last.line}, from the same voice: write it there instead`);
+      if (!join) throw Object.assign(new RangeError(`It would carry on the ${reply ? 'reply' : 'aside'} on line ${last.line}, from the same voice: write it there instead`), { carriesOn: true });
       carries = true;
     }
   }

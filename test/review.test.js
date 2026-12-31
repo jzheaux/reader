@@ -204,6 +204,23 @@ test('the copy refuses, in the composer, an aside it couldn\'t send back', async
   assert.notEqual(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'there\'s more to write');
 });
 
+test('a second aside about a line is refused by what\'s there, not by a line number the copy doesn\'t show', async () => {
+  const { html } = await copyOf();
+  const p = await open(html);
+  p.beside(at('The end.'));
+  await p.write('First.');
+  p.beside(at('The end.'));
+  await p.write('Second.');
+  assert.equal(p.$('.gm-compose-error').textContent, 'You already have an aside about this line: press it to add to it');
+  const mine = () => p.$$('.gm-aside-cell[data-thread]').find((c) => /Is this too much/.test(c.textContent));
+  p.window.document.querySelector('.gm-composer textarea').dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  for (const text of ['One.', 'Two.']) {
+    p.click(mine().querySelector('.gm-reply-add'));
+    await p.write(text);
+  }
+  assert.equal(p.$('.gm-compose-error').textContent, 'You already have a reply at the end of this thread: press it to add to it');
+});
+
 /** Maria's review, written in the copy and sent back as a new copy: its page, and the HTML saved. */
 async function reviewed(html) {
   const p = await open(html);
