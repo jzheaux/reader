@@ -36,7 +36,8 @@ const split = (text) => {
  * `text` with each of `entries`, `{ key: value }`, set in its front matter:
  * a key it has is written over, at its place; one it hasn't goes at its
  * end; and front matter is made, `---`, when there's none. A value of null
- * takes the key out.
+ * takes the key out. A key is found wherever it's read, indented too, and
+ * one written twice is left once, or not at all.
  */
 export function setKeys(text, entries) {
   const { lines, eol } = split(text);
@@ -46,16 +47,14 @@ export function setKeys(text, entries) {
   const open = m ? lines[0] : '---';
   const close = m ? lines[m.end - 1] : '---';
   const left = new Map(Object.entries(entries));
+  // Which of the lines have one of them (`entry` gives `mode x` for `mode` too, as a kind and its alias).
+  const at = new Map((m?.meta.entry(...left.keys()) ?? []).map((e) => [e.at - 1, e.key.toLowerCase()]).filter(([, k]) => left.has(k)));
   const out = [];
-  for (const l of inner) {
-    const k = /^([^\s:][^:]*?)[ \t]*:/.exec(l)?.[1]?.toLowerCase();
-    if (k != null && left.has(k)) {
-      const v = left.get(k);
-      left.delete(k);
-      if (v != null) out.push(`${k}: ${v}`);
-      continue;
-    }
-    out.push(l);
+  for (const [n, l] of inner.entries()) {
+    const k = at.get(n);
+    if (k == null) out.push(l);
+    else if (left.get(k) != null) out.push(`${k}: ${left.get(k)}`);
+    left.delete(k);
   }
   for (const [k, v] of left) if (v != null) out.push(`${k}: ${v}`);
   if (!out.length) return (m ? body : lines).join(eol);

@@ -15,6 +15,17 @@ test('dropBranchKeys takes out branch-of, mode and live-until, and front matter 
   assert.equal(dropBranchKeys('Hi.\n'), 'Hi.\n');
 });
 
+test('a key indented, or written twice, is set once and taken out whole, wherever it is read', () => {
+  const src = '---\ntitle: A\n  mode: commenting\nBranch-Of: a.md@abc123\nmode: filling\n  live-until: 2099-01-01\nmode x: kept\n---\nHi.\n';
+  assert.equal(modeOf(src), 'filling');
+  assert.equal(dropBranchKeys(src), '---\ntitle: A\nmode x: kept\n---\nHi.\n');
+  assert.equal(modeOf(dropBranchKeys(src)), null);
+  assert.equal(modeOf(setKeys(src, { mode: 'commenting' })), 'commenting');
+  assert.equal(setKeys(src, { mode: 'commenting' }).match(/^mode: /gm).length, 1);
+  const nested = '---\nmultibox:\n  mode: theirs\n---\nHi.\n';
+  assert.equal(dropBranchKeys(nested), nested, 'a key under another is not the branch\'s');
+});
+
 test('branchOf reads the front matter', () => {
   assert.deepEqual(branchOf('---\nbranch-of: story.md@1a2b3c4d5e6f\n---\n'), { file: 'story.md', hash: '1a2b3c4d5e6f' });
   assert.equal(branchOf('---\nbranch-of: story.md\n---\n'), null);

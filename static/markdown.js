@@ -26,8 +26,9 @@ const ENTRY = /^[ \t]*([A-Za-z][\w -]*?(?:[ \t]+\S)?)[ \t]*:(.*)$/;
  *
  * Every line is also kept as written, for `meta.entry(...names)`, which
  * isn't one of its keys: each line with one of those keys, in the order
- * written, as `{ key, value, line, declared }`, the key as written, the
- * value with its quotes off, and whether a feature declared it. A kind names its aliases' keys, so `reviewer`
+ * written, as `{ key, value, line, at, declared }`, the key as written, the
+ * value with its quotes off, which of the file's lines it's on, from 0, and
+ * whether a feature declared it. A kind names its aliases' keys, so `reviewer`
  * names `reviewer #: Josh`. A key in `keys`, which the features declare
  * as theirs (features/index.js), is read only that way, and isn't one of
  * `meta`'s: `reviewer #` and `reviewer c` can't be told apart once lower
@@ -44,7 +45,7 @@ export function frontMatter(lines, { keys = [] } = {}) {
   const declared = keys.map((k) => k.toLowerCase());
   // The key with no value that indented entries go under, if any.
   let parent = null;
-  for (const l of inner) {
+  for (const [n, l] of inner.entries()) {
     if (!l.trim()) continue;
     const m = ENTRY.exec(l);
     if (parent && m && /^[ \t]/.test(l)) {
@@ -56,7 +57,7 @@ export function frontMatter(lines, { keys = [] } = {}) {
     if (!m) continue;
     const written = m[1].trim();
     const own = named(written, declared);
-    all.push({ key: written, value: unquote(m[2].trim()), line: l, declared: own });
+    all.push({ key: written, value: unquote(m[2].trim()), line: l, at: n + 1, declared: own });
     if (own) continue;
     const key = written.toLowerCase();
     meta[key] = unquote(m[2].trim());
