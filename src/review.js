@@ -571,6 +571,7 @@ export function createReviews(content) {
      */
     async sentBack(id, { base, now = Date.now() }) {
       const record = readRecord(id);
+      if (!record) throw new PathError(`no such page: ${id}`);
       const { text } = content.read(record.file);
       const { name, html } = await reviewPage(content, record, text);
       const [{ alias }] = record.reviewers;

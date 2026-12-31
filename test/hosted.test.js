@@ -202,3 +202,8 @@ test('an aside the writer took out before hosting a page again isn\'t missed whe
   assert.equal(f.reviews.importCopy(await s.back(NOW + 3)).changed, undefined);
   assert.equal(f.read(), ONE);
 });
+
+test('a page nobody hosted has nothing to send back, and says so', async () => {
+  const f = folder(ONE, 'story.ana.md');
+  await assert.rejects(f.reviews.sentBack('nope', { base: shortHash(ONE) }), /no such page: nope/);
+});
