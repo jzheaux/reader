@@ -63,6 +63,7 @@ it will start reader again, which is what lets the page watch for it.
 | `Dockerfile` | the Docker image, serving `/docs`; its page on Docker Hub is `docs/docker.md` |
 | `desktop/` | the desktop app: `main.js` (a window and a server for each folder opened, its frames' second port any free one, and the menus), `folders.js` (the folders opened, each on a port of its own), `electron-builder.yml` (the installers) |
 | `src/server.js` | HTTP API and static files, and the preview frames' own origin (`frames.localhost`, or a second port), which serves only what a frame loads |
+| `src/rules.js` | who may ask the server for what: one ordered list, apart from the routes, whose first match decides and whose last refuses; what comes of it, every route by every kind of asker, is `test/fixtures/who-may-ask.md`, which `WHO=write node --test test/rules.test.js` writes again after a change that's meant (gh-374) |
 | `src/tailscale.js` | `reader --tailscale`: both ports served on this machine's tailnet with `tailscale serve`, its names allowed, and taken away again when reader stops |
 | `src/content.js` | the content directory: listing, safe paths, saves, backups, the trash, branching, renaming and promoting versions |
 | `src/threads.js` | how many threads are open in each file, and how many of those are waiting on who's writing, for the file list, counted by the feature that has them (its `threads`), and again only when a file changes (gh-255) |

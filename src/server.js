@@ -44,9 +44,12 @@
  * can't set that content type without a CORS preflight, which we never
  * answer).
  *
+ * Who may ask for what is one ordered list of rules (src/rules.js), which
+ * decides every request before any route here is looked at.
+ *
  * A name given in `reviewHosts` (`--review-host`) is one a reviewer reaches
- * reader by, and reaches only /api/send-back by: every other route there is
- * refused as a name not given is. That one route is a door of its own
+ * reader by, and reaches only a live page and /api/send-back by: every other
+ * route there is refused as a name not given is. The second is a door of its own
  * (`sendBack`): the one the API answers from any origin (a page opened from a
  * file sends `Origin: null`), and as text/plain, a simple request, with no
  * preflight; the copy's token is what lets a review in, never the origin. It
@@ -54,9 +57,9 @@
  * else, a small body, and so many sends a token, and an address, at a time.
  *
  * Nor another site's page: a request it makes says so (Sec-Fetch-Site), and
- * one for the API or a file of the user's is refused (`foreign`), and every
- * response but a note's images, which the preview shows, says it's for this
- * origin only (Cross-Origin-Resource-Policy), for a browser that doesn't say.
+ * one for the API or a file of the user's is refused, but for a link followed
+ * to a file and an image drawn; and every response but a note's images, which
+ * the preview shows, says it's for this origin only (Cross-Origin-Resource-Policy), for a browser that doesn't say.
  * Else a page anywhere could load a note's .js as a script and read what it set.
  *
  * The preview frames have an origin of their own, apart from the app's, which
@@ -106,6 +109,7 @@ import { devInfo } from './dev.js';
 import { FEATURES } from '../features/index.js';
 import { writer as askWriter } from './writer.js';
 import { READ } from '../static/app/address.js';
+import { allowed, asking } from './rules.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // What a path starts with to be in reader's own folder, in dev mode (gh-263).
@@ -267,25 +271,6 @@ const UNLISTED_PAGE = { ...LOCKED, 'frame-ancestors': "'none'" };
 // page loads one, and any page could otherwise run it and read what it set.
 const CONTENT_TYPES = { ...TYPES, '.js': TYPES['.txt'], '.mjs': TYPES['.txt'] };
 
-// Whether a request is another site's to refuse. A link followed from
-// anywhere (a message, a bookmark, another device's copy of a line's address)
-// is a top-level visit, which that site can't read, and is let through. The
-// preview frames are another origin, and sandboxed besides, so what they ask
-// of the app is cross-site, or same-site from the frames' port, with no
-// Referer to tell it from anyone else's: all they need of it is a note's
-// images. What's refused is the rest: the API, and the user's files asked
-// for by anything but a visit or an image. The frames' own files are their
-// origin's, never the app's.
-function foreign(req, route) {
-  const meta = (name) => req.headers[`sec-fetch-${name}`];
-  if ([undefined, 'none', 'same-origin'].includes(meta('site'))) return false;
-  const visit = ['GET', 'HEAD'].includes(req.method) && meta('mode') === 'navigate' && meta('dest') === 'document';
-  if (visit) return false;
-  if (route.startsWith('/api/')) return true;
-  if (route.startsWith('/content/')) return meta('dest') !== 'image';
-  return false;
-}
-
 // No scripts, no forms, and an opaque origin, for anything opened straight
 // from /content/. PDFs are left out: browsers won't show one in a sandbox,
 // and a PDF can't reach the API anyway.
@@ -343,7 +328,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   });
   const server = listener(handle);
   const frames = listener((req, res) => {
-    if (!hosts.has(nameOf(req))) return send(res, 403, 'forbidden host', 'text/plain');
+    if (refused(req, res, 'frames', whose(nameOf(req)))) return undefined;
     return serveFrame(open(res), req, 'port');
   });
   server.on('close', () => frames.close());
@@ -402,28 +387,36 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     }
   }
 
+  // Whose name a request asked for reader by, for the rules.
+  const whose = (host) => (hosts.has(host) ? 'ours' : reviewOnly.has(host) ? 'reviewer' : null);
+
+  // Every request is the rules' to let through (src/rules.js), before any
+  // route is looked at. One they don't is answered here, 403.
+  function refused(req, res, on, as) {
+    const ok = allowed(asking(req, { on, as, path: routeOf(req) }));
+    if (!ok) send(res, 403, as === 'ours' ? 'request refused' : 'forbidden host', 'text/plain');
+    return !ok;
+  }
+
   // A puzzle's board kept in a file of its own, read from the content root.
   const read = (rel) => readAny(rel).text;
 
   async function handle(req, res) {
     const host = nameOf(req);
-    if (host === FRAME_HOST) return serveFrame(open(res), req, 'name');
-    if (!hosts.has(host) && !reviewOnly.has(host)) return send(res, 403, 'forbidden host', 'text/plain');
+    // The frames' name on the app's port, which is this machine's too.
+    if (host === FRAME_HOST) return refused(req, res, 'frames', 'ours') ? undefined : serveFrame(open(res), req, 'name');
+    if (refused(req, res, 'app', whose(host))) return undefined;
 
     const url = urlOf(req);
     const route = url.pathname;
-    // A review sent back, at any name reader answers to; at a reviewer's,
-    // that, and nothing else.
     if (route === SEND_BACK) return sendBack(req, res);
     if (route.startsWith(LIVE)) return serveLive(req, res, route);
-    if (!hosts.has(host)) return send(res, 403, 'forbidden host', 'text/plain');
     // The same machine, by the one loopback name a policy can't name; by
     // localhost, which is ::1 too, when that's all that's listened on.
     if (host === '[::1]') {
       const to = server.address().address === '::1' ? 'localhost' : '127.0.0.1';
       return send(res, 307, '', 'text/plain', { Location: `http://${to}:${portOf(req)}${route}${url.search}` });
     }
-    if (foreign(req, route)) return send(res, 403, 'cross-site request refused', 'text/plain');
 
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (route === '/api/info') {
