@@ -10,43 +10,14 @@
  * stretch only one side changed takes that side, one both changed the same
  * way takes it once, and one they changed differently is a conflict, kept
  * as ours in `text` and named in `conflicts` as `{ base, ours, theirs }`,
- * each `[start, end)` in its own lines, counted from 0.
+ * each `[start, end)` in its own lines, counted from 0. Two sides too far
+ * apart to be matched whole (features/match.js) are one stretch between what
+ * they start and end with alike, so nothing of either is lost.
  */
 
-const split = (text) => String(text).split(/\r?\n/);
+import { matched } from '../features/match.js';
 
-/** For each line of `a`, the line of `b` it's matched with in their longest common subsequence, or -1. */
-function matched(a, b) {
-  const n = a.length;
-  const m = b.length;
-  // Lines the same at both ends are matched as they are, so the table is only the middle.
-  let lo = 0;
-  while (lo < n && lo < m && a[lo] === b[lo]) lo++;
-  let hi = 0;
-  while (hi < n - lo && hi < m - lo && a[n - 1 - hi] === b[m - 1 - hi]) hi++;
-  const out = new Array(n).fill(-1);
-  for (let i = 0; i < lo; i++) out[i] = i;
-  for (let i = 0; i < hi; i++) out[n - 1 - i] = m - 1 - i;
-  const an = n - lo - hi;
-  const bm = m - lo - hi;
-  if (!an || !bm) return out;
-  // len[i][j]: the longest common run of a's middle from i and b's from j.
-  const len = Array.from({ length: an + 1 }, () => new Uint32Array(bm + 1));
-  for (let i = an - 1; i >= 0; i--) {
-    for (let j = bm - 1; j >= 0; j--) {
-      len[i][j] = a[lo + i] === b[lo + j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
-    }
-  }
-  for (let i = 0, j = 0; i < an && j < bm;) {
-    if (a[lo + i] === b[lo + j]) {
-      out[lo + i] = lo + j;
-      i++;
-      j++;
-    } else if (len[i + 1][j] >= len[i][j + 1]) i++;
-    else j++;
-  }
-  return out;
-}
+const split = (text) => String(text).split(/\r?\n/);
 
 const same = (x, y) => x.length === y.length && x.every((l, i) => l === y[i]);
 

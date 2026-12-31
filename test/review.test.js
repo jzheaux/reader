@@ -447,6 +447,31 @@ test('a reviewer\'s name in a file\'s, without accents or spaces', () => {
   assert.equal(slug('  '), 'reviewer');
 });
 
+test('a long branch\'s review is taken back, copy or live, asides at both its ends and answers among them', async () => {
+  const { dir, content: c, reviews: r } = folder();
+  try {
+    const long = Array.from({ length: 6000 }, (_, i) => `Line ${i}.\n`).join('\n');
+    const file = path.join(dir, 'book.maria.md');
+    fs.writeFileSync(file, `---\nreviewer m: Maria\nmode: commenting, filling\nlive-until: 2099-01-01\n---\n\nName: [@ n]\n\n${long}`);
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    const line = (text) => lines.indexOf(text);
+    const aside = (id, text) => ({ kind: 'aside', id, line: line(text), lineText: text, alias: 'm', topics: [], text: `About ${text}` });
+    const answer = { kind: 'field', id: 'n1', line: line('Name: [@ n]'), lineText: 'Name: [@ n]', alias: 'm', text: 'Name: [@ n: Ana]' };
+    const { id } = r.liveLink('book.maria.md');
+    const { html } = await r.livePage(id, { send: 'x' });
+    const { live, send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+    const out = r.receive({ copy: id, base: live.base, changes: [aside('a1', 'Line 0.'), aside('a2', 'Line 5999.'), answer] }, send.token);
+    assert.deepEqual([out.by, out.answers], [[{ name: 'Maria', asides: 2 }], 1]);
+    // And again from the same page, the branch having those now.
+    r.receive({ copy: id, base: live.base, changes: [aside('a3', 'Line 3000.')] }, send.token);
+    const now = c.read('book.maria.md').text;
+    for (const l of ['Line 0.', 'Line 3000.', 'Line 5999.']) assert.ok(now.includes(`\n${l}\n~m [ ] About ${l}\n`), l);
+    assert.match(now, /^Name: \[@ n: Ana\]$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the server exports a branch for commenting as a review copy, imports it back, and merges it', async () => {
   const { dir } = folder();
   const { server } = createServer({ root: dir, writer: 'Josh' });

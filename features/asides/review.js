@@ -31,6 +31,7 @@
  */
 
 import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, declareReviewer } from './write.js';
+import { matched } from '../match.js';
 import { STYLES } from '../mark.js';
 
 // What an aside in a review may be, at most.
@@ -356,30 +357,7 @@ function pairsOf(a, b, could) {
   return out;
 }
 
-// Two texts' lines matched, as long a run in common as can be: for each
-// line of `a`, the line of `b` it is, or -1.
-function matched(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n * m > 25e6) throw new ReviewError('The copy is too long to match against the branch');
-  const dp = new Uint32Array((n + 1) * (m + 1));
-  const at = (x, y) => x * (m + 1) + y;
-  for (let x = n - 1; x >= 0; x--) {
-    for (let y = m - 1; y >= 0; y--) {
-      dp[at(x, y)] = a[x] === b[y] ? dp[at(x + 1, y + 1)] + 1 : Math.max(dp[at(x + 1, y)], dp[at(x, y + 1)]);
-    }
-  }
-  const out = new Array(n).fill(-1);
-  for (let x = 0, y = 0; x < n && y < m;) {
-    if (a[x] === b[y]) {
-      out[x] = y;
-      x++;
-      y++;
-    } else if (dp[at(x + 1, y)] >= dp[at(x, y + 1)]) x++;
-    else y++;
-  }
-  return out;
-}
+const tooFar = () => { throw new ReviewError('The branch has changed too much since the copy was sent for its lines to be found'); };
 
 // An aside's line with its box as if it weren't ticked, as the writer may have ticked it since.
 const BOX = /^([ \t]*~(?!~)[^\s~[]*(?:\[(?:\\.|[^\]\\])*\](?:\{[^}\s]*\})?)?[ \t]+)\[[xX]\](?=\s|$)/;
@@ -399,7 +377,7 @@ const ASIDE_LINE = /^[ \t]*~(?!~~)/;
 export function insertAsides(current, exported, { blocks, edits = [], deletes = [] }, seen = current) {
   const eol = /\r\n/.test(current) ? '\r\n' : '\n';
   const sent = String(exported).split(/\r?\n/);
-  const map = matched(sent.map(unticked), String(seen).split(/\r?\n/).map(unticked));
+  const map = matched(sent.map(unticked), String(seen).split(/\r?\n/).map(unticked), tooFar);
   const quote = (l) => `“${sent[l]?.slice(0, 80)}”`;
   let src = String(current);
   const { parts } = partsOf(src);

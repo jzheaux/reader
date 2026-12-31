@@ -22,6 +22,7 @@
  */
 
 import { FEATURES } from '../features/index.js';
+import { matched } from '../features/match.js';
 import { render } from './render.js';
 
 export const LIMITS = { text: 2000 };
@@ -179,30 +180,7 @@ export function answersIn(exported, returned, { lines, features = FEATURES } = {
   return { answers, rest: rest.join('\n') };
 }
 
-// Two lists of lines matched, as long a run in common as can be: for each
-// line of `a`, the line of `b` it is, or -1.
-function matched(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n * m > 25e6) throw new AnswerError('The copy is too long to match against the branch');
-  const dp = new Uint32Array((n + 1) * (m + 1));
-  const at = (x, y) => x * (m + 1) + y;
-  for (let x = n - 1; x >= 0; x--) {
-    for (let y = m - 1; y >= 0; y--) {
-      dp[at(x, y)] = a[x] === b[y] ? dp[at(x + 1, y + 1)] + 1 : Math.max(dp[at(x + 1, y)], dp[at(x, y + 1)]);
-    }
-  }
-  const out = new Array(n).fill(-1);
-  for (let x = 0, y = 0; x < n && y < m;) {
-    if (a[x] === b[y]) {
-      out[x] = y;
-      x++;
-      y++;
-    } else if (dp[at(x + 1, y)] >= dp[at(x, y + 1)]) x++;
-    else y++;
-  }
-  return out;
-}
+const tooFar = () => { throw new AnswerError('The branch has changed too much since the copy was sent for its lines to be found'); };
 
 /**
  * `current`, the branch as it is now, with `answers` (`answersIn`) written
@@ -218,7 +196,7 @@ export function insertAnswers(current, exported, answers, seen = current, featur
   const lines = String(current).split(/\r?\n/);
   const sent = String(exported).split(/\r?\n/);
   const clear = (l) => cleared(l, features);
-  const map = matched(sent.map(clear), String(seen).split(/\r?\n/).map(clear));
+  const map = matched(sent.map(clear), String(seen).split(/\r?\n/).map(clear), tooFar);
   for (const a of answers) {
     const to = map[a.line];
     if (to == null || to < 0) throw new AnswerError(`The line an answer is on has changed in the branch since the copy was sent: “${sent[a.line]?.slice(0, 80)}”`);
