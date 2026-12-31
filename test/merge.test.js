@@ -85,6 +85,51 @@ test('a branch that changed the same line as its main version since is not merge
   assert.ok(fs.existsSync(file('story.draft.md')));
 });
 
+test('a branch of a branch merges into it, which keeps what is its own: its keys, its unmerged block, and what it is a branch of', () => {
+  const { content, edit, read } = folder('story.maria.md');
+  edit('story.maria.md', 'title: A story\n', 'title: A story\n  mode: commenting\n');
+  edit('story.maria.md', 'branch-of', 'live-until: 2099-01-01\nbranch-of');
+  edit('story.maria.md', 'The dog ran down the lane.\n', '::: unmerged\nMaria, read it twice.\n:::\n\nThe dog ran down the lane.\n');
+  const before = read('story.maria.md');
+
+  content.branch('story.maria.md', 'story.idea.md');
+  mergeInto(content, 'story.idea.md');
+  assert.equal(read('story.maria.md'), before, 'nothing changed, so it is as it was');
+
+  // The branch's own keys and blocks are left out; its words, right under the block, are taken.
+  content.branch('story.maria.md', 'story.idea.md');
+  edit('story.idea.md', '  mode: commenting\n', 'mode: filling\ntopic c: Coherence\n');
+  edit('story.idea.md', 'Maria, read it twice.', 'Not said to Maria.');
+  edit('story.idea.md', 'down the lane.\n', 'down the long lane.\n~ Longer?\n');
+  edit('story.idea.md', 'The end.', '::: unmerged\nOnly an idea.\n:::\n\nThe end.');
+  mergeInto(content, 'story.idea.md');
+  const said = before.replace('  mode: commenting\n', '  mode: commenting\ntopic c: Coherence\n').replace('down the lane.\n', 'down the long lane.\n~ Longer?\n');
+  assert.equal(read('story.maria.md'), said);
+
+  // And when it has changed since, too.
+  content.branch('story.maria.md', 'story.idea.md');
+  edit('story.maria.md', 'read it twice.', 'read it once.');
+  edit('story.maria.md', 'a lazy one.', 'a slow one.');
+  edit('story.idea.md', 'The end.', 'The very end.');
+  mergeInto(content, 'story.idea.md');
+  assert.equal(read('story.maria.md'), said.replace('read it twice.', 'read it once.').replace('a lazy one.', 'a slow one.').replace('The end.', 'The very end.'));
+
+  // It is still a branch, and merges as one.
+  mergeInto(content, 'story.maria.md');
+  assert.doesNotMatch(read('story.md'), /unmerged|mode:|live-until|branch-of/);
+  assert.match(read('story.md'), /a slow one\.[\s\S]*The very end\./);
+});
+
+test('a merge refused names the line as the main version has it, though it has a block of its own above', () => {
+  const { content, edit } = folder('story.maria.md');
+  edit('story.maria.md', 'The dog', '::: unmerged\nFor Maria.\n:::\n\nThe dog');
+  content.branch('story.maria.md', 'story.idea.md');
+  edit('story.maria.md', 'The end.', 'The end, at last.');
+  edit('story.idea.md', 'The end.', 'The end, for now.');
+  const line = content.read('story.maria.md').text.split('\n').indexOf('The end, at last.') + 1;
+  assert.throws(() => mergeInto(content, 'story.idea.md'), new RegExp(`both changed line ${line} of story\\.maria\\.md`));
+});
+
 test('only a branch merges, into a main version that is there', () => {
   const { content, file, edit } = folder('story.draft.md');
   assert.throws(() => mergeInto(content, 'story.md'), /doesn't say what it's a branch of/);

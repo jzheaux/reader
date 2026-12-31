@@ -44,8 +44,10 @@ const FENCE = /^[ \t]{0,3}:::(?:[ \t]+([\w-]+(?:[ \t]+[\w-]+)*))?[ \t]*$/;
  * blank line left doubled where one was. A `:::` inside one, or fenced
  * code, is left to the block it's in. It's read as the page draws it: its
  * name in any case (features/styles), and with a comment's lines passed over.
+ * Each is added to `taken`, `{ at, lines }`: its lines, and the line of what's
+ * left that they were before, to be put back by.
  */
-export function stripUnmerged(src) {
+export function stripUnmerged(src, taken = []) {
   const eol = /\r\n/.test(src) ? '\r\n' : '\n';
   const lines = String(src).split(/\r?\n/);
   const isCode = fenced();
@@ -66,9 +68,11 @@ export function stripUnmerged(src) {
       if (f[1]) depth++;
       else if (!depth--) break;
     }
-    i = j;
+    const from = i;
+    i = Math.min(j, lines.length - 1);
     // One blank line where the block was, not two.
     while (out.length && !out.at(-1).trim() && i + 1 < lines.length && !lines[i + 1].trim()) i++;
+    taken.push({ at: out.length, lines: lines.slice(from, i + 1) });
   }
   return out.join(eol);
 }

@@ -62,6 +62,21 @@ export function setKeys(text, entries) {
   return [open, ...out, close, ...body].join(eol);
 }
 
+/** `text` with the keys `from` has for itself as a branch, each line of them as it's written there, after the line it was after, or at the end. */
+export function keepBranchKeys(text, from) {
+  const had = split(from).lines;
+  const own = (frontMatter(had)?.meta.entry(...BRANCH_KEYS) ?? []).filter((e) => BRANCH_KEYS.includes(e.key.toLowerCase()));
+  if (!own.length) return text;
+  const { lines, eol } = split(text);
+  const end = frontMatter(lines)?.end ?? 0;
+  const matter = end ? lines.slice(0, end) : ['---', '---'];
+  for (const { at, line } of own) {
+    const after = at === 1 ? 0 : matter.indexOf(had[at - 1], 1);
+    matter.splice(after < 0 ? matter.length - 1 : after + 1, 0, line);
+  }
+  return [...matter, ...lines.slice(end)].join(eol);
+}
+
 /** `text` without the keys a branch has for itself. */
 export const dropBranchKeys = (text) => setKeys(text, Object.fromEntries(BRANCH_KEYS.map((k) => [k, null])));
 
