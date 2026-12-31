@@ -34,7 +34,7 @@ function save(blob, name) {
  * own, out of sight, whose page runs no scripts.
  */
 export async function printDocument(p) {
-  const html = await (await exported(p)).blob.text();
+  const html = await (await exported(p, { print: true })).blob.text();
   const frame = document.createElement('iframe');
   frame.sandbox = 'allow-same-origin allow-modals';
   frame.tabIndex = -1;
@@ -69,12 +69,12 @@ export async function printDocument(p) {
 }
 
 /** The document at `p`, as it is on disk, as the HTML file it's exported as. */
-async function exported(p) {
+async function exported(p, { print = false } = {}) {
   const drawn = await drawnFor(p);
   const res = await fetch(exportUrl(p), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: p, drawn }),
+    body: JSON.stringify({ path: p, drawn, print }),
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `${res.status} ${res.statusText}`);
   // The name the server gives it: a branch for commenting is `story.review.html`.

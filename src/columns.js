@@ -181,11 +181,14 @@ function masthead(meta, docTitle, more = '', said = []) {
   // What a reviewer may do with it (src/modes.js): Commenting, Filling in, or both.
   const modes = readModes(meta.mode);
   if (modes) bits.push(`<span class="gm-mode">${saidModes(modes)}</span>`);
+  // One it can't read is said, as it's then an ordinary page, which a reviewer can't write on.
+  const unread = !modes && typeof meta.mode === 'string' && meta.mode.trim();
+  const live = typeof meta['live-until'] === 'string' && meta['live-until'].trim();
+  if (unread) bits.push(`<span class="gm-mode gm-mode-off">Not ${live ? 'live' : 'sent for review'}: mode: ${escapeHtml(unread)} isn't commenting, filling, or both</span>`);
   // A live review page says until when, or why it can't be one (src/branches.js).
-  if (typeof meta['live-until'] === 'string' && meta['live-until'].trim()) {
-    const until = meta['live-until'].trim();
+  if (live && !unread) {
     bits.push(modes
-      ? `<span class="gm-live">Live until ${escapeHtml(until)}</span>`
+      ? `<span class="gm-live">Live until ${escapeHtml(live)}</span>`
       : `<span class="gm-live gm-live-off">Not live: live-until needs mode: commenting, filling, or both</span>`);
   }
   bits.push(...extras, ...said);

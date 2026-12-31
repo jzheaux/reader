@@ -472,6 +472,26 @@ test('a long branch\'s review is taken back, copy or live, asides at both its en
   }
 });
 
+test('a branch whose mode is mistyped isn\'t exported as an ordinary page, but says why, and still prints', async () => {
+  const { dir } = folder();
+  const file = path.join(dir, 'story.draft.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting', 'mode: comenting'));
+  const { server } = createServer({ root: dir, writer: 'Josh' });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}/api/export`;
+  const post = (body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: 'story.draft.md', ...body }) });
+  try {
+    for (const res of [await post({}), await fetch(`${url}?path=story.draft.md`)]) {
+      assert.equal(res.status, 400);
+      assert.match((await res.json()).error, /isn't sent for review: its mode, comenting, isn't commenting, filling, or both\. Correct it/);
+    }
+    assert.equal((await post({ print: true })).status, 200);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the server exports a branch for commenting as a review copy, imports it back, and merges it', async () => {
   const { dir } = folder();
   const { server } = createServer({ root: dir, writer: 'Josh' });

@@ -17,7 +17,7 @@
  *   POST /api/trash            { path } -> { path, trash }: set aside in .reader/trash/
  *   POST /api/restore          { trash } -> { path }: and back
  *   GET  /api/export?path=     the document as one HTML file, to save
- *   POST /api/export           { path, drawn? } -> the same, with what the preview frame drew set into it
+ *   POST /api/export           { path, drawn?, print? } -> the same, with what the preview frame drew set into it; `print` for paper
  *                              a branch in a review mode as a review copy, `story.review.html` (src/review.js);
  *                              served beyond this machine, its Send back sends to the live port (`sendBackFor`, #69)
  *   POST /api/review-copy/close   { copy } -> { copy, open: false }: no review of it is taken from now on
@@ -106,7 +106,7 @@ import { extract, closesAt } from './page.js';
 import { slides, pages, isDeck, isSlides } from './slides.js';
 import { exportHtml } from './export.js';
 import { createReviews } from './review.js';
-import { modesOf, liveOf } from './branches.js';
+import { modeOf, modesOf, notReviewed, liveOf } from './branches.js';
 import { mergeInto } from './merge.js';
 import { version } from './version.js';
 import { note, NOTE, NoteError } from './soundfont.js';
@@ -507,7 +507,7 @@ export function createServer({ root, allowHosts = [], liveUrl = null, now = Date
       });
       return sendJson(res, { ...result, threads: openThreads(body.text, await writing) });
     }
-    if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body.drawn);
+    if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body);
     if (route === '/api/review-copy/close' && req.method === 'POST') {
       if (typeof body.copy !== 'string') throw badRequest('copy must be a string');
       return sendJson(res, reviews.close(body.copy));
@@ -653,11 +653,14 @@ export function createServer({ root, allowHosts = [], liveUrl = null, now = Date
   /**
    * The document as one HTML file; a branch in a review mode (`mode:
    * commenting`, `filling`, or both) as a review copy (src/review.js), which sends its review back here when it
-   * can be reached.
+   * can be reached. One whose mode can't be read is refused, rather than
+   * saved as a page its reviewer can't write on, but still printed.
    */
-  async function sendExport(req, res, rel, drawn) {
+  async function sendExport(req, res, rel, { drawn, print = false } = {}) {
     if (!DOC_EXTS.has(path.extname(String(rel)).toLowerCase())) throw new PathError(`not a document: ${rel}`);
-    if (modesOf(content.read(rel).text)) {
+    const { text } = content.read(rel);
+    if (modeOf(text) && !modesOf(text) && !print) throw new PathError(`${rel} isn't sent for review: ${notReviewed(text)}. Correct it, or take mode: out to save an ordinary page`);
+    if (modesOf(text)) {
       const { name, html } = await reviews.exportCopy(rel, { drawn, send: sendBackFor(req), writer: await writing });
       return sendSaved(res, name, html);
     }

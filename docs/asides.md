@@ -304,7 +304,7 @@ Its [form](forms.md#sent-for-review), if it has one, is shown as it stands, its 
 
 A form to fill in says so too: `mode: filling` is for filling in its form and nothing else, as a survey is, with no asides; `mode: commenting, filling` is for both, and its byline says "Commenting and filling in".
 The words go in any order, with commas, spaces or `and` between them.
-A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why.
+A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why, as **Export** does.
 
 On the pages a reviewer opens, the columns are headed "Document" and "Comments", with "Write beside any line" under "Comments", so they know the margin is theirs from the start.
 `speaker:` and `listener:` in the front matter name them otherwise, such as `speaker: Instructions` for a worksheet.

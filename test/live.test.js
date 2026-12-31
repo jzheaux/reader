@@ -62,6 +62,11 @@ test('live-until is read as open-until is: a day alone to its end; and a branch 
 test('the byline says until when a branch is live, or that it needs mode: commenting; merge drops live-until', () => {
   assert.match(render('---\ntitle: T\nmode: commenting\nlive-until: 2026-11-24\n---\nHi.\n').body, /<span class="gm-live">Live until 2026-11-24<\/span>/);
   assert.match(render('---\ntitle: T\nlive-until: 2026-11-24\n---\nHi.\n').body, /Not live: live-until needs mode: commenting/);
+  // A mode it can't read is said, live-until or not, once.
+  const said = (keys) => render(`---\ntitle: T\n${keys}---\nHi.\n`).body.match(/Not [^<]*/g);
+  assert.deepEqual(said('mode: comenting\n'), ["Not sent for review: mode: comenting isn't commenting, filling, or both"]);
+  assert.deepEqual(said('mode: comenting\nlive-until: 2026-11-24\n'), ["Not live: mode: comenting isn't commenting, filling, or both"]);
+  assert.equal(said('mode: filling\n'), null);
   assert.equal(dropBranchKeys('---\ntitle: A\nmode: commenting\nlive-until: 2026-11-24\n---\nHi.\n'), '---\ntitle: A\n---\nHi.\n');
 });
 
