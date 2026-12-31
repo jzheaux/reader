@@ -47,6 +47,9 @@ That only finds asides and retro cards, so always read the whole sent file too: 
 - **A thread that gets long:** suggest breaking it out into a file of its own.
 - Ask whether a piece exists only to support another before building it: "This warning is here because the icon disappears; should it disappear?"
 - Fixes during review are commits ending `Polish gh-N` on the branch. If the server's code changed and they're looking, say so first.
+- **Before filing an issue,** in a release review as in a round: a tool's failure (axe's, lint's) is a lead, not a finding. Read the rule it names in its own words, exceptions too, check that reader breaks it, and quote it in the issue. gh-310 was filed from axe alone, and a contributor built what wasn't needed.
+- **Never add `good first issue`,** or suggest it: the contributor adds it themselves, once they'd merge a PR for it. When they say "try gh-N", build its suggested fix roughly in a scratch worktree, and tell them what it took and whether you'd merge it.
+- **A new control** follows `CONTRIBUTING.md`'s "How a new control looks".
 - An issue filed to be done in this batch, as the release review's often are, joins it: run `batch-start` on it before its first commit (see "When an issue joins later" there).
 
 ## Finish the round
