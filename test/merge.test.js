@@ -68,6 +68,39 @@ test('a branch whose main version has changed since is merged with it, line by l
   assert.equal(read('story.md'), MAIN.replace('down the lane.', 'down the long lane.').replace('The end.', 'The end, for now.'));
 });
 
+test('the main version as it was is backed up by a merge, though it was saved a moment before', () => {
+  const { content, edit } = folder('story.draft.md');
+  const saved = MAIN.replace('a fast dog', 'a very fast dog');
+  // The first save takes a backup, and one so soon after it wouldn't.
+  content.write('story.md', saved);
+  edit('story.draft.md', 'The end.', 'The end, for now.');
+  mergeInto(content, 'story.draft.md');
+  const dir = path.join(content.backupRoot, 'story.md');
+  assert.ok(fs.readdirSync(dir).some((f) => fs.readFileSync(path.join(dir, f), 'utf8') === saved));
+});
+
+test('a branch in a folder merges into the file beside it, not one of that name at the top', () => {
+  const { dir, content, read } = folder();
+  fs.mkdirSync(path.join(dir, 'drafts'));
+  fs.writeFileSync(path.join(dir, 'drafts', 'story.md'), MAIN.replace('A story', 'Another story'));
+  content.branch('drafts/story.md', 'drafts/story.idea.md');
+  fs.writeFileSync(path.join(dir, 'drafts', 'story.idea.md'), read('drafts/story.idea.md').replace('The end.', 'The very end.'));
+  assert.equal(mergeInto(content, 'drafts/story.idea.md').path, 'drafts/story.md');
+  assert.equal(read('drafts/story.md'), MAIN.replace('A story', 'Another story').replace('The end.', 'The very end.'));
+  assert.equal(read('story.md'), MAIN);
+});
+
+test('a file with Windows line endings keeps them all, branched and merged', () => {
+  const { dir, content, read } = folder();
+  const main = MAIN.replace(/\n/g, '\r\n');
+  fs.writeFileSync(path.join(dir, 'win.md'), main);
+  content.branch('win.md', 'win.draft.md');
+  assert.doesNotMatch(read('win.draft.md'), /[^\r]\n/, 'its key added');
+  fs.writeFileSync(path.join(dir, 'win.draft.md'), read('win.draft.md').replace('The end.\r\n', 'The very end.\r\n\r\n::: unmerged\r\nRead it once.\r\n:::\r\n'));
+  mergeInto(content, 'win.draft.md');
+  assert.equal(read('win.md'), main.replace('The end.', 'The very end.'));
+});
+
 test('two branches of one file, changing different sentences, merge one after the other', () => {
   const { content, edit, read } = folder('story.jack.md', 'story.maria.md');
   edit('story.jack.md', 'down the lane.', 'down the lane!');
