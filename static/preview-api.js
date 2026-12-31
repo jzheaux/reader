@@ -111,6 +111,26 @@
  *     page of its own reads its visualViewport; a frame's is the whole frame
  *     whatever covers it, so there the app says (static/app/showing.js).
  *
+ *   Preview.rested(then)
+ *     Calls `then` now, or, while something on the page is being pressed,
+ *     with a pointer or by Space, once it's let go of and its click has been
+ *     heard: a page drawn again in between would take what was pressed away
+ *     from under it, and the press with it (gh-327).
+ *
+ *   Preview.lineNow(line, was)
+ *     Which line `line` of `was`, the text an earlier page was drawn from,
+ *     is of `Preview.source` now, or null when it's gone; without `was`, the
+ *     text of the page before this one, for a feature's `restore` to find
+ *     what it kept by its line. A line is followed wherever it's gone to,
+ *     and while most of its words are the same; with no text to go by, as on
+ *     a page of its own, it's the line it was.
+ *
+ *   preview:refused
+ *     Sent to the window, `detail` `{ edits }`, when the app wouldn't take
+ *     edits as the file had changed under them, the page has been drawn
+ *     from it as it is now, and what they were of isn't there to make them
+ *     again on. One whose lines are only somewhere else now is made again there.
+ *
  *   Preview.source, Preview.writer
  *     The file as the app's editor holds it, set by each render, for what
  *     writes into it by more than a line it was drawn from (an aside,
@@ -168,11 +188,41 @@
     if (held) document.dispatchEvent(new Event('preview:sending'));
     const sending = held;
     held = null;
-    for (const { edits, opts } of joined([...sending?.values() ?? []])) {
-      const out = edits.map(rebase);
-      up({ type: 'edit', edits: out, ...opts });
-    }
+    for (const { edits, opts } of joined([...sending?.values() ?? []])) send(edits.map(rebase), opts);
   };
+  // What's gone up, as the page had it, with the text it was drawn from, in
+  // case the app won't take it; and which it hasn't.
+  const sent = [];
+  const refused = [];
+  // How many lines what's gone up has added since the page was drawn, and
+  // after which of the page's: an edit of a line below is of that line where
+  // it is by now, before the page has been drawn again to say so.
+  let added = [];
+  function send(edits, opts, again = false) {
+    const now = edits.map((e) => {
+      // Put in at the same place as another was, it goes in before it.
+      const below = (a) => e.from >= a.to && !(e.from === a.from && e.to === a.to);
+      const by = added.reduce((n, a) => (below(a) ? n + a.by : n), 0);
+      return by ? { ...e, from: e.from + by, to: e.to + by } : e;
+    });
+    for (const e of edits) if (e.after.length !== e.to - e.from) added.push({ from: e.from, to: e.to, by: e.after.length - (e.to - e.from) });
+    sent.push({ as: JSON.stringify(now), edits, opts, again, source: window.Preview.source });
+    if (sent.length > 20) sent.shift();
+    up({ type: 'edit', edits: now, ...opts });
+  }
+  /** Edits the app refused, made again, once, where their lines are now, or else said to be refused. */
+  function sendAgain() {
+    const lines = window.Preview.source?.split(/\r?\n/) ?? [];
+    for (const { edits, opts, again, source } of refused.splice(0)) {
+      const now = edits.map((e) => {
+        const from = window.Preview.lineNow(e.from, source);
+        const there = from != null && e.before.every((l, i) => lines[from + i] === l && window.Preview.lineNow(e.from + i, source) === from + i);
+        return there ? { ...e, from, to: from + e.to - e.from } : null;
+      });
+      if (!again && now.every(Boolean)) send(now, opts, true);
+      else window.dispatchEvent(new CustomEvent('preview:refused', { detail: { edits } }));
+    }
+  }
   // The lines written since the page was drawn, as each was last written.
   const written = new Map();
   /**
@@ -238,6 +288,110 @@
     if (a.end > b.start) return false;
     return base.slice(0, a.start) + a.text + base.slice(a.end, b.start) + b.text + base.slice(b.end);
   }
+
+  /** What a line says, its marks, its box and its case aside. */
+  const words = (l) => l.replace(/[[(][ xX][\])]/g, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  /** How much of what `a` says `b` still does, from 0 to 1: of its words, or, as one's typed over, of its letters. */
+  function alike(a, b) {
+    const [x, y] = [words(a), words(b)];
+    if (!x.length || !y.length) return 0;
+    const left = y.slice();
+    const kept = x.filter((w) => left.includes(w) && left.splice(left.indexOf(w), 1)).length / x.length;
+    const [s, t] = [x.join(' '), y.join(' ')];
+    const { start, end } = changed(s, t);
+    return Math.max(kept, (start + s.length - end) / Math.max(s.length, t.length));
+  }
+  /**
+   * Which line of `now` each line of `was` is, asked a line at a time: the
+   * same line, in the lines the two start and end with, or where it's the
+   * only one there is that says that; else, between the nearest of those
+   * above and below it, the one it's level with that says the same, or the
+   * one that says most of what it did, more than any other line there. Null
+   * when there's none, or no telling which.
+   */
+  function finder(was, now) {
+    if (was == null || now == null || was === now) return (line) => line;
+    const [a, b] = [was.split(/\r?\n/), now.split(/\r?\n/)];
+    let lo = 0;
+    while (lo < a.length && lo < b.length && a[lo] === b[lo]) lo++;
+    let hi = 0;
+    while (hi < a.length - lo && hi < b.length - lo && a.at(-1 - hi) === b.at(-1 - hi)) hi++;
+    const [enda, endb] = [a.length - hi, b.length - hi];
+    const at = new Map();
+    for (const [k, [lines, end]] of [[a, enda], [b, endb]].entries()) {
+      for (let i = lo; i < end; i++) {
+        if (!at.has(lines[i])) at.set(lines[i], [[], []]);
+        at.get(lines[i])[k].push(i);
+      }
+    }
+    /** The line `i` is without a doubt, or null. */
+    const sure = (i) => {
+      if (i < lo) return i;
+      if (i >= enda) return i - enda + endb;
+      const [x, y] = at.get(a[i]);
+      return a[i].trim() && x.length === 1 && y.length === 1 ? y[0] : null;
+    };
+    return (i) => {
+      if (!(i >= 0 && i < a.length)) return null;
+      const known = sure(i);
+      if (known != null) return known;
+      // Between the nearest above and below that are sure.
+      let up = i - 1;
+      while (up >= lo && sure(up) == null) up--;
+      let down = i + 1;
+      while (down < enda && sure(down) == null) down++;
+      const [from, to] = [up < lo ? lo - 1 : sure(up), down >= enda ? endb : sure(down)];
+      const mine = range(up + 1, down);
+      const theirs = range(from + 1, to);
+      const [had, has] = [mine.filter((k) => a[k] === a[i]), theirs.filter((k) => b[k] === a[i])];
+      if (has.length === had.length) return has[had.indexOf(i)];
+      if (has.length) {
+        // Fewer or more that say the same: the one with nothing changed between it and what's sure.
+        let k = 1;
+        while (up + k < i && a[up + k] === b[from + k]) k++;
+        if (up + k === i && b[from + k] === a[i]) return from + k;
+        k = 1;
+        while (down - k > i && a[down - k] === b[to - k]) k++;
+        return down - k === i && b[to - k] === a[i] ? to - k : null;
+      }
+      const old = new Set(mine.map((k) => a[k]));
+      const free = theirs.filter((k) => !old.has(b[k]));
+      const near = (k) => -Math.abs((k - from) - (i - up));
+      const best = free.map((k) => ({ k, like: alike(a[i], b[k]) })).sort((x, y) => y.like - x.like || near(y.k) - near(x.k))[0];
+      if (!best || best.like <= 0.5) return null;
+      return mine.some((m) => m !== i && alike(a[m], b[best.k]) > best.like) ? null : best.k;
+    };
+  }
+  const range = (from, to) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+  // The last looked in, as a page has many lines to find.
+  let found = null;
+
+  // What's being pressed: from the pointer or Space going down to the click it makes.
+  let pressed = false;
+  const resting = [];
+  let letting = 0;
+  const TAPPED = 400;   // milliseconds: a tap's click can come after the finger's gone
+  const HELD = 5000;    // should what ends a press never be heard here
+  const letGo = () => {
+    clearTimeout(letting);
+    pressed = false;
+    for (const then of resting.splice(0)) then();
+  };
+  const press = () => {
+    clearTimeout(letting);
+    pressed = true;
+    letting = setTimeout(letGo, HELD);
+  };
+  const lift = (after = 0) => {
+    if (!pressed) return;
+    clearTimeout(letting);
+    letting = setTimeout(letGo, after);
+  };
+  document.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.button) press(); }, true);
+  document.addEventListener('pointerup', (e) => lift(e.pointerType === 'mouse' ? 0 : TAPPED), true);
+  document.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.matches?.('button, input, summary, [role="button"]')) press(); }, true);
+  for (const type of ['click', 'keyup', 'pointercancel', 'contextmenu']) document.addEventListener(type, () => lift(), true);
+
   let workable = true;
   let closed = false;
   // What each element shut had, to put back.
@@ -303,7 +457,22 @@
     deck: false,
     address: {},
     source: null,
+    before: null,   // the text of the page before, for `lineNow`
     writer: '',
+    lineNow(line, was = this.before) {
+      if (!found || found.was !== was || found.now !== this.source) found = { was, now: this.source, find: finder(was, this.source) };
+      return found.find(line);
+    },
+    rested(then) {
+      if (!pressed) then();
+      else if (!resting.includes(then)) resting.push(then);
+    },
+    /** For preview.js: `edits`, as they went up, weren't taken; the page drawn next is of the file as it is. */
+    refused(edits) {
+      const as = JSON.stringify(edits);
+      const i = sent.findIndex((s) => s.as === as);
+      if (i >= 0) refused.push(...sent.splice(i, 1));
+    },
     // Minutes after midnight that the day starts, as the server's
     // `--day-starts` says, sent with each page.
     dayStarts: 0,
@@ -409,8 +578,10 @@
     replace(root, render) {
       const kept = hooks.map((h) => h.keep?.());
       written.clear();
+      added = [];
       render();
       hooks.forEach((h, i) => h.restore?.(root, kept[i]));
+      if (refused.length) sendAgain();
     },
   };
 })();

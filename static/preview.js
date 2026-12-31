@@ -385,16 +385,28 @@
   // among the controls of that kind on that line. Nothing there means the
   // control is gone, and the keyboard stays on the page.
   const REACHABLE = 'a[href], button, input, select, textarea, [tabindex]';
+  const HELD = `${REACHABLE}, summary`;
   const kind = (n) => `${n.tagName} ${n.className}`;
-  const lineOf = (n) => n.closest('[data-line]')?.dataset.line ?? null;
-  const alike = (line, k) => [...document.body.querySelectorAll(REACHABLE)]
+  // What's in the margin goes by its aside's line, or its reply's. The line
+  // is followed to where it is by then, as an aside written above it moves it.
+  const lineOf = (n) => {
+    const at = n.closest('[data-line], [data-reply], [data-thread]')?.dataset;
+    return at?.line ?? at?.reply ?? at?.thread ?? null;
+  };
+  const alike = (line, k) => [...document.body.querySelectorAll(HELD)]
     .filter((n) => lineOf(n) === line && kind(n) === k);
+  // What's open in a control, as a blank's text is, may be closed by then:
+  // the control it's in has the keyboard instead.
   const controlAt = (n) => (n && n !== document.body && document.body.contains(n)
-    ? { line: lineOf(n), kind: kind(n), k: alike(lineOf(n), kind(n)).indexOf(n) } : null);
+    ? { line: lineOf(n), kind: kind(n), k: alike(lineOf(n), kind(n)).indexOf(n), source: Preview.source, around: controlAt(n.parentElement.closest(HELD)) } : null);
   function refocus(was) {
     // A feature may have put the keyboard somewhere itself (a field, a puzzle).
     if (!was || was.k < 0 || (document.activeElement && document.activeElement !== document.body)) return;
-    alike(was.line, was.kind)[was.k]?.focus({ preventScroll: true });
+    const line = was.line == null ? null : Preview.lineNow(Number(was.line), was.source);
+    if (was.line != null && line == null) return;
+    const now = alike(line == null ? null : String(line), was.kind)[was.k];
+    if (now) now.focus({ preventScroll: true });
+    else refocus(was.around);
   }
   // Where the keyboard was as it left the frame: a box ticked passes it
   // through the editor and back (app/editing.js), and the page may be drawn
@@ -449,6 +461,7 @@
     // When the day starts, by the server (`--day-starts`).
     Preview.dayStarts = Number(m.dayStarts) || 0;
     // The file as the editor holds it, and who's writing (gh-320).
+    Preview.before = Preview.source;
     Preview.source = typeof m.source === 'string' ? m.source : null;
     Preview.writer = typeof m.writer === 'string' ? m.writer : '';
     // What features and puzzles were in the middle of carries over.
@@ -519,13 +532,28 @@
     }).finished.then(done, done);
   }
 
+  // A render that comes while something on the page is being pressed waits
+  // till it's let go of, or the press would be lost (Preview.rested). Not
+  // on a slide, nor on a page of its own, whose script waits itself before
+  // it draws (build/review.js).
+  let next = null;
+  const showNext = () => {
+    const m = next;
+    next = null;
+    show(m);
+  };
+
   window.addEventListener('message', (e) => {
     if (!Preview.fromApp(e)) return;
     const m = e.data || {};
     if (m.type === 'ping') {
       Preview.up({ type: 'ready' });
     } else if (m.type === 'render') {
-      show(m);
+      if (m.deck || Preview.alone) return show(m);
+      next = next?.resetScroll ? { ...m, resetScroll: true } : m;
+      Preview.rested(showNext);
+    } else if (m.type === 'refused') {
+      Preview.refused(m.edits);
     } else if (m.type === 'start-over') {
       // Every answer on the page cleared, and the edits said. A feature that
       // fails doesn't stop the rest, so it's only heard of here, and an answer

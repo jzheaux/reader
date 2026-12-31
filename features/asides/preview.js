@@ -368,7 +368,7 @@
     // Pressing it keeps the selection it's about.
     add.addEventListener('pointerdown', (e) => e.preventDefault());
     add.addEventListener('mousedown', (e) => e.preventDefault());
-    add.addEventListener('click', () => { if (target) open({ ...target, reply: false }); });
+    add.addEventListener('click', () => { if (target) begin({ ...target, reply: false }); });
     return add;
   }
   /** The row's margin cell, where what's beside a line goes. */
@@ -482,13 +482,16 @@
   function hide() {
     add?.classList.remove('gm-on');
   }
+  // Whether an aside's being written, but for one whose line has gone, which
+  // waits for the button to be pressed beside another.
+  const busy = () => Boolean(form?.isConnected) && !opened.gone;
   // Not while it has the keyboard, or the composer is open: what it's about stays put.
-  const steady = () => document.activeElement === add || Boolean(form?.isConnected);
+  const steady = () => document.activeElement === add || busy();
 
   document.addEventListener('pointermove', (e) => {
     // The pointer moved is the hand that's writing: the button goes with it,
     // even from the keyboard, but not while the composer's open.
-    if (form?.isConnected || !can() || e.target.closest?.('.gm-compose-add')) return;
+    if (busy() || !can() || e.target.closest?.('.gm-compose-add')) return;
     // Words selected: the button stays with them, past the line's neighbours on the
     // way to it, till the selection goes.
     if (target?.words && selected()) return;
@@ -511,7 +514,7 @@
   });
   // Words selected in one line: the aside is about them.
   document.addEventListener('selectionchange', () => {
-    if (form?.isConnected || !can()) return;
+    if (busy() || !can()) return;
     const chosen = selected();
     if (chosen) aim(chosen.el, chosen);
     else if (target?.words) aim(target.el);
@@ -546,15 +549,18 @@
   // margin's flow, under the asides about lines before its own, so it
   // covers none of them.
   let form = null;
-  let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element
+  let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element; and `source`, the text `line` is of, on `page`, `draft`, the same for as long as it's written, however often it's drawn, and `gone`, once its line is
   let made = 0;        // for the ids the `#` list's options go by
   let letGo = null;    // stops keeping it in sight of a keyboard on the screen
+  const MOMENT = 300;  // milliseconds the app may have the keyboard for, to write an edit
+  const GIVEN = 50;    // and till it's said to give it back to what had it
   function open(about, kept = {}) {
     close({ focus: false });
     const key = keyOf();
     if (!key || !can()) return;
     const who = voice(key);
-    opened = about;
+    composing.sink.ready?.();
+    opened = { source: Preview.source, page: document.baseURI, draft: {}, ...about };
     const id = `gm-compose-${++made}`;
     // Not a <form>: the frame's sandbox submits none, so Write does it.
     form = document.createElement('div');
@@ -658,6 +664,10 @@
       if (topic) takeTopic(topic);
     }
     if (kept.style && about.words) takeMark(kept.style);
+    if (about.gone) {
+      said.textContent = GONE[about.gone];
+      said.hidden = false;
+    }
 
     // The choices `#` lists for the words after it, and which is picked.
     let choices = [];
@@ -806,13 +816,34 @@
     // Leaving it writes it, or, with nothing written, takes it away; but
     // not leaving the frame, for the source say, nor a render's taking it.
     const mine = form;
+    // Nor while what it's left for is being pressed: closing it would move
+    // that from under the press (Preview.rested).
+    const leave = () => {
+      if (form !== mine || !mine.isConnected || mine.contains(document.activeElement)) return;
+      if (document.hasFocus && !document.hasFocus()) return;
+      // With nowhere to be written, it stays, to be put beside another line.
+      if (opened.gone && text.value.trim()) return;
+      if (text.value.trim()) submit({ focus: false });
+      else close({ focus: false });
+    };
     form.addEventListener('focusout', () => {
-      setTimeout(() => {
-        if (form !== mine || !mine.isConnected || mine.contains(document.activeElement)) return;
-        if (document.hasFocus && !document.hasFocus()) return;
-        if (text.value.trim()) submit({ focus: false });
-        else close({ focus: false });
-      }, 0);
+      // The app takes the keyboard for a moment to write an edit into the
+      // source, the aside before this one say, and gives it back (editing.js):
+      // whether it's been left shows once the keyboard is back where it was.
+      let away = 0;
+      const gone = () => { away = performance.now(); };
+      const back = () => {
+        if (away && performance.now() - away < MOMENT) setTimeout(() => Preview.rested(leave), GIVEN);
+        window.removeEventListener('blur', gone);
+      };
+      window.addEventListener('blur', gone, { once: true });
+      window.addEventListener('focus', back, { once: true });
+      setTimeout(() => Preview.rested(() => {
+        if (away) return;
+        window.removeEventListener('blur', gone);
+        window.removeEventListener('focus', back);
+        leave();
+      }));
     });
 
     if (about.own) {
@@ -952,8 +983,23 @@
     return r;
   }
 
-  async function submit({ focus = true } = {}) {
-    if (!form) return;
+  /** What's in the composer, to open it again with. */
+  const inIt = () => ({ about: { ...opened, el: null, cell: null, part: null }, text: form.querySelector('textarea').value, topics: picked(), style: form.querySelector('.gm-compose-mark')?.dataset.style });
+
+  // What's being written: pressed twice, or pressed and left, it's written once.
+  let writing = null;
+  function submit(opts) {
+    if (!form) return undefined;
+    const { draft } = opened;
+    if (writing?.draft === draft) return writing.done;
+    const mine = { draft, done: null };
+    writing = mine;
+    mine.done = write(opts).finally(() => { if (writing === mine) writing = null; });
+    return mine.done;
+  }
+  // Written, as the edits that did, in case the app won't take them.
+  const wrote = [];
+  async function write({ focus = true } = {}) {
     const said = form.querySelector('.gm-compose-error');
     const r = record();
     if (!r.text.trim()) {
@@ -961,36 +1007,65 @@
       said.hidden = false;
       return;
     }
-    // One already there that says what it did is left as it is.
-    const { own } = opened;
-    if (own && r.text === own.text && r.style === own.style && r.topics.join() === own.topics.join()) return void close({ focus });
-    const mine = form;
-    try {
-      await (own ? composing.own.change(r) : composing.sink(r));
-    } catch (err) {
-      if (form !== mine) return;
-      said.textContent = err?.message || String(err);
+    if (opened.gone) {
+      said.textContent = GONE[opened.gone];
       said.hidden = false;
       return;
     }
-    if (form === mine) close({ focus });
+    // One already there that says what it did is left as it is.
+    const { own } = opened;
+    if (own && r.text === own.text && r.style === own.style && r.topics.join() === own.topics.join()) return void close({ focus });
+    const { draft } = opened;
+    const kept = inIt();
+    try {
+      const edits = await (own ? composing.own.change(r) : composing.sink(r));
+      if (Array.isArray(edits)) wrote.push({ edits: JSON.stringify(edits), kept });
+      if (wrote.length > 10) wrote.shift();
+    } catch (err) {
+      if (opened?.draft !== draft) return;
+      // Its own, or, drawn again meanwhile, the one it's in now.
+      const error = form.querySelector('.gm-compose-error');
+      error.textContent = err?.message || String(err);
+      error.hidden = false;
+      return;
+    }
+    if (opened?.draft === draft) close({ focus });
   }
+
+  /**
+   * Opens the composer about something else. What's in it is written first,
+   * as leaving it does, and it stays open if that's refused; but what has
+   * lost its line goes along, to the line it's now put beside.
+   */
+  async function begin(about) {
+    if (!written()) return open(about);
+    if (opened.gone) {
+      const { text, topics, style } = inIt();
+      return open(about, { text, topics, style });
+    }
+    const source = Preview.source;
+    await submit({ focus: false });
+    if (form) return void form.querySelector('textarea').focus();
+    const { where } = Preview.source === source ? { where: about } : placed({ ...about, source });
+    if (where) open(where);
+  }
+  /** Whether anything's been written in the composer. */
+  const written = () => Boolean(form?.querySelector('textarea').value.trim());
 
   /** Takes the aside that's open out, and gives the keyboard to what's left there. */
   async function takeOut() {
-    const mine = form;
-    const { line, own, part, cell, reply } = opened;
+    const { line, own, part, cell, reply, draft } = opened;
     try {
       await composing.own.remove({ line, raw: own.raw });
     } catch (err) {
-      if (form !== mine) return;
+      if (opened?.draft !== draft) return;
       const said = form.querySelector('.gm-compose-error');
       said.textContent = err?.message || String(err);
       said.hidden = false;
       return;
     }
     Preview.say?.(reply ? 'Reply deleted' : 'Aside deleted');
-    if (form !== mine) return;
+    if (opened?.draft !== draft) return;
     close({ focus: false });
     if (reply) return void cell.querySelector('.gm-reply-add')?.focus({ preventScroll: true });
     // The button beside the line it was about, where another can be written.
@@ -1015,6 +1090,7 @@
     const reply = from?.reply && !from.own ? from.cell.querySelector('.gm-reply-add') : null;
     if (reply) reply.hidden = false;
     later();
+    if (waiting.length) setTimeout(resume);
     if (!focus) return;
     // The keyboard goes back to what opened it.
     const back = from?.own ? pencilOf(from.part) : from?.reply ? reply : add;
@@ -1046,7 +1122,7 @@
     if (!b || !can()) return;
     e.preventDefault();
     const cell = b.closest('.gm-aside-cell');
-    open({ line: Number(cell.dataset.thread), reply: true, cell });
+    begin({ line: Number(cell.dataset.thread), reply: true, cell });
   });
 
   /** The aside or the reply `node` is in, or null. */
@@ -1060,12 +1136,15 @@
   }
   /** Opens `part`, one of the writing voice's own, in the composer, in its place. */
   async function again(part) {
+    const source = Preview.source;
+    let line = Number(part.dataset.reply ?? part.dataset.thread);
     // What's being written elsewhere is written first, as leaving it does.
-    if (form?.querySelector('textarea').value.trim()) {
+    if (written()) {
       await submit({ focus: false });
-      if (form) return;
+      if (form) return void form.querySelector('textarea').focus();
+      if (!part.isConnected) line = Preview.lineNow(line, source);
+      if (line == null) return;
     }
-    const line = Number(part.dataset.reply ?? part.dataset.thread);
     let own;
     try {
       own = composing.own.read(line);
@@ -1073,10 +1152,13 @@
     } catch {
       return;
     }
-    if (own && part.isConnected) openOwn(own, part);
+    const now = part.isConnected ? part : own && partAt(own);
+    if (own && now) openOwn(own, now);
   }
-  function openOwn(own, part, kept = own) {
-    open({ line: own.line, words: own.words, nth: own.nth, reply: own.reply, own, part, cell: part.closest('.gm-aside-cell') }, kept);
+  /** Where on the page `own`, as it was read, is. */
+  const partAt = (own) => document.querySelector(own.reply ? `.gm-reply[data-reply="${own.line}"]` : `.gm-aside-cell[data-thread="${own.line}"]`);
+  function openOwn(own, part, kept = own, draft = {}) {
+    open({ draft, line: own.line, words: own.words, nth: own.nth, reply: own.reply, own, part, cell: part.closest('.gm-aside-cell') }, kept);
   }
   // Pressed, by its words, one of their own opens. What takes a press of its
   // own in it keeps it, as does its chevron, which folds it; and words
@@ -1146,57 +1228,127 @@
     // from the start, the first line.
     if (!add?.isConnected) {
       const lines = [...document.querySelectorAll(SPEAKER_LINE)].filter(aboutable);
-      const was = target && lines.filter((n) => lineNo(n) === target.line).at(-1);
+      const line = target && Preview.lineNow(target.line);
+      const was = line != null && lines.filter((n) => lineNo(n) === line).at(-1);
       aim(was || lines[0], { on: false });
     }
   }
 
-  // What's being written is kept over a render, and opened again where
-  // it was, if its line is still there.
+  // What's being written is kept over a render, and opened again with the
+  // line or the thread it's about, wherever a change has moved it to. If
+  // that's gone, the words stay, near where it was, saying so, and go beside
+  // the line the button's next pressed at. What another page is about, a
+  // file or a workbook's page turned away from, waits for that page.
+  const GONE = {
+    line: 'The line this is about is gone. Your words are kept here: press the button beside another line to put them there, or Esc to let them go.',
+    thread: 'The thread this answers is gone. Your words are kept here: press the button beside a line to put them there, or Esc to let them go.',
+    aside: 'This aside has changed, or is gone, since you opened it. Your words are kept here: press the button beside a line to put them there, or Esc to let them go.',
+  };
+  const waiting = [];
+
+  /**
+   * Where what `about` is about is on the page now: `{ where }`, as `open`
+   * takes it, or, with it gone, `{ gone }`, which it was; or neither, when
+   * it's on another page.
+   */
+  function placed(about) {
+    const line = Preview.lineNow(about.line, about.source);
+    const now = { ...about, line, source: Preview.source };
+    if (about.own) {
+      // If it still says what it did. Read before, so at once.
+      const own = line == null ? null : composing.own?.read(line, about.own.raw);
+      const part = own?.line === line && partAt(own);
+      if (part) return { where: { ...now, own, part, cell: part.closest('.gm-aside-cell') } };
+    } else if (about.reply) {
+      const cell = line == null ? null : document.querySelector(`.gm-aside-cell[data-thread="${line}"]`);
+      if (cell) return { where: { ...now, cell } };
+    } else {
+      // The innermost with that line: a paragraph's line, not the paragraph.
+      const el = lineEl(line);
+      if (el) return { where: { ...now, el } };
+    }
+    const shown = [...document.querySelectorAll(SPEAKER_LINE)].map(lineNo);
+    if (line != null && (line < Math.min(...shown) || line > Math.max(...shown))) return {};
+    return { gone: about.own ? 'aside' : about.reply ? 'thread' : 'line' };
+  }
+  const lineEl = (line) => (line == null ? null : [...document.querySelectorAll(SPEAKER_LINE)].filter((n) => aboutable(n) && lineNo(n) === line).at(-1) ?? null);
+
+  /** The composer open again with what was `kept` of it, or that left to wait: whether it's open. */
+  function reopen(kept) {
+    // One whose line went is looked for where it was last, as an undo brings it back.
+    const was = kept.about.was ?? kept.about;
+    // A file renamed is another page with the same text.
+    const here = was.page === document.baseURI || was.source === Preview.source;
+    const { where, gone } = form || !can() || !here ? {} : placed(was);
+    if (where) {
+      open({ ...where, page: document.baseURI }, kept);
+      return true;
+    }
+    // Near where it was: beside the line above it that's still there.
+    let el = null;
+    if (gone) {
+      for (let l = was.line; l >= 0 && l > was.line - 50 && !el; l--) el = lineEl(Preview.lineNow(l, was.source));
+      el ??= [...document.querySelectorAll(SPEAKER_LINE)].find(aboutable);
+    }
+    if (el) open({ gone, was, el, line: lineNo(el), draft: was.draft }, kept);
+    else waiting.push(kept);
+    return Boolean(el);
+  }
+  /** What's waited for this page, opened, once there's room for it. */
+  function resume() {
+    for (const kept of waiting.splice(0)) {
+      if (form) waiting.push(kept);
+      else reopen(kept);
+    }
+  }
+
   Preview.register({
-    keep() {
-      if (!form) return null;
-      const r = record();
-      return { about: { ...opened, el: null, cell: null, part: null }, text: form.querySelector('textarea').value, topics: r.topics, style: r.style };
-    },
-    restore(root, kept) {
+    keep: () => ({ composer: form && (written() || opened.page === document.baseURI) ? inIt() : null, button: Boolean(add) && document.activeElement === add }),
+    restore(root, { composer, button }) {
       letGo?.();
       letGo = null;
       form = null;
       setUp();
-      if (!kept || !can()) return;
-      const { about } = kept;
-      if (about.own) {
-        // Wherever it is now, if it still says what it did. Read before, so at once.
-        const own = composing.own?.read(about.line, about.own.raw);
-        const part = own && document.querySelector(own.reply ? `.gm-reply[data-reply="${own.line}"]` : `.gm-aside-cell[data-thread="${own.line}"]`);
-        if (part) openOwn(own, part, kept);
-      } else if (about.reply) {
-        const cell = document.querySelector(`.gm-aside-cell[data-thread="${about.line}"]`);
-        if (cell) open({ ...about, cell }, kept);
-      } else {
-        // The innermost with that line: a paragraph's line, not the paragraph.
-        const el = [...document.querySelectorAll(SPEAKER_LINE)].filter((n) => aboutable(n) && lineNo(n) === about.line).at(-1);
-        if (el) open({ ...about, el }, kept);
-      }
+      if (composer) reopen(composer);
+      resume();
+      if (button && !form && add?.isConnected) add.focus({ preventScroll: true });
     },
+  });
+  // The app wouldn't take it, as the file had changed under it, and it can't
+  // be made again: it's opened again with what it said.
+  window.addEventListener('preview:refused', (e) => {
+    const all = e.detail.edits.map((x) => JSON.stringify([x]));
+    const i = wrote.findIndex((w) => all.includes(w.edits));
+    if (i < 0) return;
+    waiting.push(wrote.splice(i, 1)[0].kept);
+    resume();
   });
 
   /** reader's own sink: the record written into the file, as one edit. */
   function intoFile(load) {
-    return async (r) => {
+    const sink = async (r) => {
+      const from = Preview.source;
+      const { writeAside } = await load();
       const src = Preview.source;
       if (typeof src !== 'string') throw new Error('There’s no file here to write it into');
-      const { writeAside } = await load();
+      // The first time, the page may have been drawn again as it loaded.
+      const line = Preview.lineNow(r.line, from);
+      if (line == null) throw new Error('Its line has gone since');
       const was = src.split(/\r?\n/);
       // Where it went in: the one stretch of lines it added, under the line before.
       // A second aside from the same voice, straight under its first, goes
       // on as that one's next line, as typing it would (gh-320).
-      const { src: now, line: at, lines: n } = writeAside(src, { ...r, join: true });
+      const { src: now, line: at, lines: n } = writeAside(src, { ...r, line, join: true });
       if (at < 1) throw new Error('An aside goes under a line');
       const added = now.split(/\r?\n/).slice(at, at + n);
-      Preview.edit([{ from: at - 1, to: at, before: [was[at - 1]], after: [was[at - 1], ...added] }], { undo: true, worked: false });
+      const edits = [{ from: at - 1, to: at, before: [was[at - 1]], after: [was[at - 1], ...added] }];
+      Preview.edit(edits, { undo: true, worked: false });
+      return edits;
     };
+    // The writer, at hand by the time there's something to write, so that what's
+    // opened as an aside is left opens at once, and is typed in from its first letter.
+    sink.ready = () => load().catch(() => {});
+    return sink;
   }
 
   /** reader's own `own`: an aside in the file, written again or taken out, as one edit. */
@@ -1215,8 +1367,10 @@
       while (from < was.length && from < now.length && was[from] === now[from]) from++;
       let end = 0;
       while (end < was.length - from && end < now.length - from && was.at(-1 - end) === now.at(-1 - end)) end++;
-      if (from === was.length && was.length === now.length) return;
-      Preview.edit([{ from, to: was.length - end, before: was.slice(from, was.length - end), after: now.slice(from, now.length - end) }], { undo: true, worked: false });
+      if (from === was.length && was.length === now.length) return null;
+      const edits = [{ from, to: was.length - end, before: was.slice(from, was.length - end), after: now.slice(from, now.length - end) }];
+      Preview.edit(edits, { undo: true, worked: false });
+      return edits;
     });
     return {
       read: (line, raw) => (typeof Preview.source === 'string' ? using((w) => w.readAside(Preview.source, { line, alias: alias(), raw })) : null),

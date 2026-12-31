@@ -266,7 +266,8 @@
       return kept;
     },
     restore: (root, kept) => {
-      const el = kept && dateAt(kept.line, kept.col);
+      const line = kept ? Preview.lineNow(Number(kept.line)) : null;
+      const el = line == null ? null : dateAt(String(line), kept.col);
       if (el && Preview.workable) show(el, { pinned: true, at: kept.at, focus: kept.focus });
     },
   });

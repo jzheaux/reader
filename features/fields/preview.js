@@ -29,6 +29,11 @@
   const fieldLabel = (f) => f.querySelector('.field-label')?.textContent ?? '';
   const fieldAt = (line, label, start) => [...document.querySelectorAll('.field')]
     .find((f) => f.dataset.line === String(line) && fieldLabel(f) === label && f.dataset.start === start);
+  /** The field labelled so, when there's just one: whose line can't be told any more. */
+  const onlyOne = (label, start) => {
+    const all = [...document.querySelectorAll('.field')].filter((f) => fieldLabel(f) === label && f.dataset.start === start);
+    return label && all.length === 1 ? all[0] : null;
+  };
   /** Where `field` is, to find it again after a re-render. */
   const placeOf = (field) => ({ line: field.dataset.line, label: fieldLabel(field), at: field.dataset.start });
 
@@ -203,7 +208,29 @@
       e.preventDefault();
       close(e.key !== 'Escape', { stay: true });
     });
-    input.addEventListener('blur', () => close(true));
+    input.addEventListener('blur', () => {
+      const at = { value: input.value, start: input.selectionStart, end: input.selectionEnd };
+      close(true);
+      comeBack(placeOf(field), at);
+    });
+  }
+
+  // The app takes the keyboard for a moment to write an edit into the source,
+  // an aside left for this field say, and gives it straight back (editing.js):
+  // the blank is open again then, for the next letter.
+  const MOMENT = 300;   // milliseconds
+  function comeBack({ line, label, at: start }, at) {
+    const back = () => {
+      const field = Preview.workable && !editing && document.activeElement === document.body && fieldAt(line, label, start);
+      if (field) openField(field, at);
+    };
+    const away = () => {
+      window.addEventListener('focus', back, { once: true });
+      setTimeout(() => window.removeEventListener('focus', back), MOMENT);
+    };
+    // Leaving the frame shows as its own blur, straight after.
+    window.addEventListener('blur', away, { once: true });
+    setTimeout(() => window.removeEventListener('blur', away));
   }
 
   // A choice where the page can't be worked: a click on it, which Space and
@@ -307,7 +334,9 @@
       ?? (resting && document.activeElement === resting ? { ...placeOf(resting.closest('.field')), resting: true } : undefined),
     restore: (root, filling) => {
       if (!filling || !Preview.workable) return;
-      const field = fieldAt(filling.line, filling.label, filling.at);
+      // Where its line is now, as an aside written above it moves it down.
+      const line = Preview.lineNow(Number(filling.line));
+      const field = line == null ? onlyOne(filling.label, filling.at) : fieldAt(line, filling.label, filling.at);
       if (!field) return;
       if (!filling.resting) return openField(field, filling);
       resting = field.querySelector('.field-value');

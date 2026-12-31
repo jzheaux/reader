@@ -150,6 +150,9 @@ export function applyEdit({ edits, undo = false, drawn = false, worked = true },
   const t = el.editor;
   const change = applyEdits(t.value, edits);
   if (!change || (change.start === change.end && !change.text)) {
+    // Said before it's drawn as it is now, for the page to make it again
+    // there, or keep what was written (Preview.lineNow, static/preview-api.js).
+    if (!change && !fromStage) Frames.post(el.preview, { type: 'refused', edits });
     renderNow();
     if (deck.open) loadDeck().then((ok) => ok && showSlide());
     return;

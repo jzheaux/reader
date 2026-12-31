@@ -162,10 +162,12 @@ function draw() {
   };
   const out = render(page.src, { file: source.file, read, lines: true, drawn: copy.drawn ?? undefined, fill: modes.filling, review: modes });
   const body = out.body.replace(IMG_SRC, inline).replace(BACKDROP_URL, inline);
+  const had = bar.contains(document.activeElement) ? document.activeElement : null;
   const data = { type: 'render', css: out.css, body, working: true, fill: modes.filling, source: page.src, writer: who()?.name ?? '' };
   // To the preview's scripts, as from the page itself (Preview.fromApp).
   window.dispatchEvent(new MessageEvent('message', { data, source: window, origin: location.origin }));
   document.body.append(held, bar);
+  had?.focus({ preventScroll: true });
   // A thread is the writer's to resolve.
   for (const b of document.querySelectorAll('button.gm-resolve')) {
     b.disabled = true;
@@ -173,6 +175,9 @@ function draw() {
   }
   tell();
 }
+
+/** `draw`, not while something on the page is being pressed, or the press would be lost. */
+const redraw = () => window.Preview.rested(draw);
 
 /** The text of the line `at` of the page, as it shows it. */
 function textOf(at) {
@@ -213,7 +218,7 @@ function take(changes) {
   taken();
   // Once the composer has closed, as it does when the sink takes its aside,
   // so it isn't kept over the drawing and opened again.
-  setTimeout(draw);
+  setTimeout(redraw);
   if (live) flush();
 }
 
@@ -285,7 +290,7 @@ function answer(edits) {
   const me = who();
   const no = (why) => {
     say(why);
-    setTimeout(draw);
+    setTimeout(redraw);
   };
   if (!me) return no('Who’s reviewing? Pick your name first, then fill it in.');
   if (state.sentAt || back) return no(over());
@@ -314,7 +319,7 @@ function answer(edits) {
   }
   state.changes = changes;
   taken();
-  setTimeout(draw);
+  setTimeout(redraw);
   if (live) flush();
 }
 window.addEventListener('preview:up', (e) => {
@@ -836,7 +841,7 @@ async function flush() {
       state.changes = state.changes.flatMap((c) => (!no.has(c) ? [c] : c.before ? [{ ...c.before, sent: true }] : []));
       // And without what was written under one of them since.
       settle();
-      setTimeout(draw);
+      setTimeout(redraw);
     }
     keep();
   }
