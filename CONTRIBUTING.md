@@ -60,8 +60,9 @@ it will start reader again, which is what lets the page watch for it.
 | `scripts/shots.js` | `npm run shots`: screenshots of a page for a review, across browsers, sizes and themes |
 | `scripts/shots-report.js` | the `report.html` written beside a run's screenshots: every picture on one page, narrowed by pills, read from their names |
 | `action.yml` | the GitHub Action |
-| `Dockerfile` | the Docker image, serving `/docs`; its page on Docker Hub is `docs/docker.md` |
-| `desktop/` | the desktop app: `main.js` (a window and a server for each folder opened, its frames' second port and its live pages' any free ones, and the menus), `folders.js` (the folders opened, each on a port of its own), `electron-builder.yml` (the installers) |
+| `Dockerfile` | the Docker image, serving `/docs`, with esbuild in it for review copies; its page on Docker Hub is `docs/docker.md` |
+| `desktop/` | the desktop app: `main.js` (a window and a server for each folder opened, its frames' second port and its live pages' any free ones, and the menus), `folders.js` (the folders opened, each on a port of its own), `electron-builder.yml` (the installers), `esbuild.js` (puts esbuild in each, as review copies need it) |
+| `scripts/check-shipped.js` | makes a review copy and a live page from reader's files as the image or the app has them, so one left out is missed: `test/shipped.test.js` lays each out and runs it, and the Desktop workflow runs it on the app it built |
 | `src/server.js` | HTTP API and static files, the preview frames' own origin (`frames.localhost`, or a second port), which serves only what a frame loads, and the live port, which serves live pages, takes what's sent to them, and has nothing else (gh-326) |
 | `src/rules.js` | who may ask the server for what: one ordered list, apart from the routes, whose first match decides and whose last refuses; what comes of it, every route by every kind of asker, is `test/fixtures/who-may-ask.md`, which `WHO=write node --test test/rules.test.js` writes again after a change that's meant (gh-374) |
 | `src/limits.js` | how much may be sent to reader from beyond this machine (gh-375): sends with a good token, a rate for each link; bad tokens, failures for each address, which is then refused for a while; and the address a request came from, through a proxy here too |
@@ -191,7 +192,8 @@ Safari-only behaviour still needs Safari itself: `safaridriver --enable` once on
 `desktop/` is reader in a window of its own, for those who'd rather not
 run a server: Electron, starting `src/server.js` for each folder opened.
 It has its own `package.json`, for Electron and what builds it; what it
-ships is this checkout, with the dependencies in the one above.
+ships is this checkout, with the dependencies in the one above, and esbuild,
+which `desktop/esbuild.js` installs for the platform each installer is for.
 
 ```console
 $ cd desktop && npm install

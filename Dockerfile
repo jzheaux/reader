@@ -4,13 +4,25 @@
 #
 # Options given after the image name are added to the ones here, so
 # `... jzheaux/reader --allow-host nas.local` lets the NAS be reached by name.
+#
+# esbuild makes the scripts a review copy and a live page run. reader's own
+# package leaves it to be installed beside it, so it's taken from an install
+# of everything, at the version package-lock.json has, for this platform.
+FROM node:26-alpine AS all
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
 FROM node:26-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY --from=all /app/node_modules/esbuild node_modules/esbuild
+COPY --from=all /app/node_modules/@esbuild node_modules/@esbuild
 COPY bin bin
+COPY build build
 COPY src src
 COPY static static
 COPY features features
