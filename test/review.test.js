@@ -137,6 +137,23 @@ test('only a branch in a review mode with a reviewer besides the writer is expor
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the writer\'s comments in a file the page reads, such as a puzzle\'s board, aren\'t sent with a copy or a live page', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting\n', 'mode: commenting\nlive-until: 2099-01-01\n').replace('The end.', '```maze one.maze\n```\n\nThe end.'));
+    fs.writeFileSync(path.join(dir, 'one.maze'), '#####\n#A B#\n#####\n<!-- too easy for Maria -->\n');
+    const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    const live = await r.livePage(r.liveLink('story.draft.md', { writer: 'Josh' }).id, { send: 'x', writer: 'Josh' });
+    for (const page of [html, live.html]) {
+      assert.ok(page.includes('#A B#'), 'the board is');
+      assert.ok(!page.includes('too easy for Maria'));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the copy's policy runs only its own scripts and reaches nothing", async () => {
   const { html } = await copyOf();
   const csp = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1].replace(/&#39;/g, "'");

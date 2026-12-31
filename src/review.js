@@ -109,13 +109,13 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g
 export async function reviewPage(content, { id, file, reviewers }, src, { drawn, send, live, as } = {}) {
   const reads = {};
   // The sent copy in the document's place, and every other file it reads,
-  // its comments blanked, kept for the page to draw it again.
+  // its comments blanked, as drawn from here and as kept for the page to draw it again.
   const sending = {
     read: (rel) => {
       if (rel === file) return { text: src };
       const r = content.read(rel);
       reads[rel] = blankComments(r.text);
-      return r;
+      return { ...r, text: reads[rel] };
     },
     ...(content.bytes && { bytes: (rel) => content.bytes(rel) }),
     statFile: (rel) => content.statFile(rel),
