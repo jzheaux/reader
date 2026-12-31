@@ -4,7 +4,7 @@
 
 import { el, state, RENDER_DELAY } from './state.js';
 import { api, contentUrl } from './api.js';
-import { toast } from './status.js';
+import { toast, updateCounts } from './status.js';
 import { updatePresentable } from './deck.js';
 import { scheduleFitCheck } from './fit.js';
 import { sendScroll } from './sync.js';
@@ -102,6 +102,9 @@ async function renderPage({ resetScroll = false } = {}) {
   if (seq !== state.renderSeq) return;
   // Where each heading's id is, for a link to one (goto.js).
   state.anchors = { path, lines: out.anchors ?? {} };
+  // How many asides it has, for the status bar.
+  state.notes = { path, count: out.notes ?? 0 };
+  updateCounts();
   updatePresentable(out.present);
   scheduleFitCheck(out.deck);
   // A deck being worked through shows the one page it's turned to.

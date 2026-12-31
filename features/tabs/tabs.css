@@ -40,6 +40,21 @@
 /* Versions of a fence are framed by their code, and its output goes on under them. */
 .code-group > .tabs { border: 0; border-radius: 0; padding: 0; }
 .code-group > .tabs > .tab-bar { margin: 0; padding: 0; background: none; border-radius: 0; }
+/* With an output under them, every version's code meets it, as a fence alone does. */
+.code-group > .tabs:has(+ pre.output, + .output-long) { margin-bottom: 0; }
+.code-group > .tabs:has(+ pre.output, + .output-long) .tab-pane > pre:last-child {
+  margin-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.code-group > .tabs:has(+ .callout-notes) { margin-bottom: var(--gm-space-3); }
+.code-group > .tabs + pre.output,
+.code-group > .tabs + .output-long > pre {
+  margin-top: 0;
+  border-top: 1px dashed var(--gm-output-split);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 /* A shorter version's code fills out to the tallest, so the output stays under it. */
 .code-group > .tabs > .tab-pane { display: flex; flex-direction: column; }
 .code-group > .tabs > .tab-pane > pre:last-child { flex: 1; }

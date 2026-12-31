@@ -95,6 +95,8 @@ export function headlines(md) {
 
 export default {
   name: 'headline',
+  // Alone in a column, it fills it.
+  requires: ['columns'],
   plugin: headlines,
   css: fs.readFileSync(new URL('./headline.css', import.meta.url), 'utf8'),
 };

@@ -31,7 +31,7 @@ const at = (start) => LINES.findIndex((l) => l.startsWith(start));
 function page(markdown = DOC, { writer = 'Josh', working = true, sink, features } = {}) {
   const p = preview(features ? { features } : {});
   const { Asides } = p.window;
-  if (Asides) Asides.setUp({ sink: sink ?? Asides.intoFile(() => import('./write.js')), me: () => p.window.Preview.writer });
+  if (Asides) Asides.setUp({ sink: sink ?? Asides.intoFile(() => import('./write.js')), own: sink ? null : Asides.inFile(() => import('./write.js')), me: () => p.window.Preview.writer });
   const show = (md = markdown, m = {}) => p.show((features ? makeRenderer(features) : render)(md, { lines: true }).body, { source: md, writer, working, ...m });
   show();
   const $ = (sel) => p.document.querySelector(sel);
@@ -504,4 +504,328 @@ test('Write is a paper airplane, named for a screen reader, and the keys are sai
   const plain = q.beside(at('Two.') - 1);
   assert.equal(plain.querySelector('.gm-compose-how'), null);
   assert.match(q.document.getElementById(plain.querySelector('textarea').getAttribute('aria-describedby')).textContent, /⌘↵ writes/);
+});
+
+// One already there (gh-344): pressed, it opens in the composer.
+const THREADS = `---
+reviewer #: Josh
+reviewer m: Maria
+topic c: Coherence
+---
+
+One line.
+~#c[line]{circle} [ ] \\# Which **line**?
+~~m This one.
+~~# Thanks.
+~m [ ] Hers.
+~~# Mine under hers.
+
+Two lines.
+~# [ ] Alone.
+~~# And again.
+~ The writer's.
+`;
+const on = (start) => THREADS.split('\n').findIndex((l) => l.startsWith(start));
+
+/** The page showing THREADS, with ways to press an aside in it and see what's sent. */
+function threads(opts) {
+  const p = page(THREADS, opts);
+  const part = (start) => p.$(`[data-thread="${on(start)}"], [data-reply="${on(start)}"]`);
+  const press = async (start, sel = 'p, summary', init = {}) => {
+    const el = part(start).matches('.gm-reply') ? part(start).querySelector('p') : part(start).querySelector(sel);
+    el.dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init }));
+    for (let i = 0; i < 5; i++) await settle();
+    return p.$('div.gm-composer');
+  };
+  /** The file, with the one edit sent made in it. */
+  const file = () => {
+    const sent = p.edits();
+    assert.equal(sent.length, 1, 'one edit');
+    assert.deepEqual([sent[0].undo, sent[0].worked, sent[0].edits.length], [true, false, 1], 'and one undo');
+    return withEdits(THREADS, sent[0].edits);
+  };
+  return { ...p, part, press, file };
+}
+
+for (const working of [true, false]) {
+  const mode = working ? 'Work' : 'Edit';
+
+  test(`in ${mode}, an aside of your own, pressed, opens in its place with its topic, its mark and its text, and is written again as one edit`, async () => {
+    const p = threads({ working });
+    const form = await p.press('~#c');
+    assert.ok(form, 'it opens');
+    assert.ok(p.part('~#c').contains(form) && p.part('~#c').classList.contains('gm-again'), 'where it was');
+    assert.equal(form.querySelector('textarea').value, '# Which **line**?', 'as it was typed');
+    assert.deepEqual([...form.querySelectorAll('.gm-compose-by > *')].map((n) => n.textContent), ['Josh', 'Coherence', 'circle']);
+    assert.match(form.querySelector('.gm-compose-head').textContent, /Edit aside about “line”, as Josh/);
+    assert.equal(form.querySelector('.gm-compose-delete'), null, 'Maria replied, so it can\'t be deleted');
+    await p.write('# Which word?');
+    assert.equal(p.file(), THREADS.replace('Which **line**?', 'Which word?'));
+    assert.equal(p.$('div.gm-composer'), null, 'and closes');
+  });
+
+  test(`in ${mode}, a reply of your own opens and is written again, or deleted, in anyone's thread`, async () => {
+    const p = threads({ working });
+    assert.ok(await p.press('~~# Mine under'));
+    assert.equal(p.part('~~# Mine under').hidden, true, 'the composer in its place');
+    await p.write('Mine, again.');
+    assert.equal(p.file(), THREADS.replace('Mine under hers.', 'Mine, again.'));
+    await p.press('~~# Thanks');
+    p.click(p.$('.gm-compose-delete'));
+    for (let i = 0; i < 5; i++) await settle();
+    assert.equal(p.file(), THREADS.replace('~~# Thanks.\n', ''));
+  });
+
+  test(`in ${mode}, an aside only you have replied to is deleted with your replies`, async () => {
+    const p = threads({ working });
+    await p.press('~# [ ] Alone');
+    p.click(p.$('.gm-compose-delete'));
+    for (let i = 0; i < 5; i++) await settle();
+    assert.equal(p.file(), THREADS.replace('~# [ ] Alone.\n~~# And again.\n', ''));
+    assert.equal(p.$('div.gm-composer'), null);
+    assert.ok(p.document.activeElement === p.$('.gm-compose-add'), 'the keyboard is on the button beside its line');
+  });
+
+  test(`in ${mode}, one that isn't yours doesn't open`, async () => {
+    const p = threads({ working });
+    for (const start of ['~m [ ] Hers', '~~m This', '~ The writer']) assert.equal(await p.press(start), null, start);
+    assert.equal(p.part('~m [ ] Hers').querySelector(':scope > .gm-own-edit'), null, 'nor from the keyboard');
+    const writer = threads({ working, writer: 'Someone' });
+    assert.equal(await writer.press('~# [ ] Alone'), null, 'nor a reviewer\'s, in the writer\'s own voice');
+    assert.ok(await writer.press('~ The writer'), 'whose own is `~`');
+  });
+}
+
+test('Esc, or leaving it as it was, writes nothing, and it\'s shown as it was', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Something else.');
+  p.key('Escape');
+  assert.equal(p.$('div.gm-composer'), null);
+  assert.ok(!p.part('~# [ ] Alone').classList.contains('gm-again'));
+  assert.ok(p.document.activeElement === p.part('~# [ ] Alone').querySelector(':scope > .gm-own-edit'), 'the keyboard on its own button');
+  await p.press('~# [ ] Alone');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.$('div.gm-composer'), null);
+  await p.press('~~# Thanks');
+  p.type('   ');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.part('~~# Thanks').hidden, false, 'emptied and left, it stays');
+  assert.equal(p.edits().length, 0);
+});
+
+test('leaving one that says something else writes it, and a topic taken off is a change too', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Not alone.');
+  p.$('div.gm-composer textarea').blur();
+  await left();
+  assert.equal(p.file(), THREADS.replace('Alone.', 'Not alone.'));
+  await p.press('~#c');
+  p.click(p.$('.gm-compose-by .gm-topic'));
+  p.click(p.$('.gm-compose-write'));
+  await left();
+  assert.equal(p.file(), THREADS.replace('~#c[line]', '~#[line]'));
+});
+
+test('what takes a press of its own in an aside keeps it: its chevron, its check, a link, words selected, a key', async () => {
+  const p = threads();
+  const summary = p.part('~# [ ] Alone').querySelector('summary');
+  summary.getBoundingClientRect = () => ({ left: 100, top: 0, right: 200, bottom: 20, width: 100, height: 20 });
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 90 }), null, 'its chevron, left of its words');
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 120, detail: 0 }), null, 'Enter on its line folds it');
+  assert.equal(await p.press('~# [ ] Alone', '.gm-resolve', { clientX: 120 }), null);
+  p.edits();
+  p.document.getSelection().selectAllChildren(summary);
+  assert.equal(await p.press('~# [ ] Alone', 'summary', { clientX: 120 }), null, 'words selected in it');
+  p.document.getSelection().removeAllRanges();
+  assert.ok(await p.press('~# [ ] Alone', 'summary', { clientX: 120 }));
+});
+
+test('each of your own has a pencil: an aside\'s before its thread\'s Reply, a reply\'s after its last word', () => {
+  const p = threads();
+  const asides = p.$$('.gm-aside-cell.gm-is-own');
+  assert.ok(asides.length);
+  for (const cell of asides) assert.ok(cell.querySelector(':scope > .gm-own-edit + .gm-reply-add'), cell.textContent);
+  const replies = p.$$('.gm-reply.gm-is-own');
+  assert.ok(replies.length);
+  for (const r of replies) assert.ok(r.querySelector('p').lastChild === r.querySelector('.gm-own-edit'), r.textContent);
+  assert.equal(p.$$('.gm-own-edit').length, asides.length + replies.length, 'and no one else\'s has');
+});
+
+test('a reply\'s pencil goes with its last words, in a list or a quote, and before code; on a slide there\'s none', () => {
+  const md = `---
+reviewer #: Josh
+reviewer m: Maria
+---
+
+One line.
+~m [ ] Like what?
+~~# Two things:
+~~# - the lane
+~~# - the dog
+~~m And?
+~~# A quote:
+~~# > of the lane
+~~m And?
+~~# Try this:
+~~# \`\`\`
+~~# lane.length
+~~# \`\`\`
+`;
+  const p = page(md);
+  assert.deepEqual(p.$$('.gm-own-edit').map((b) => `${b.parentElement.tagName} ${b.parentElement.textContent.trim()}`), ['LI the dog', 'P of the lane', 'P JoshTry this:']);
+  p.show(md, { deck: true });
+  assert.equal(p.$('.gm-own-edit'), null);
+});
+
+test('from the keyboard, each of your own has a button that opens it, named for a screen reader', async () => {
+  const p = threads();
+  assert.deepEqual(p.$$('.gm-own-edit').map((b) => b.getAttribute('aria-label')), ['Edit your reply', 'Edit your aside', 'Edit your reply', 'Edit your reply', 'Edit your aside'], 'in the order they show: an aside\'s at its thread\'s end');
+  p.click(p.part('~# [ ] Alone').querySelector(':scope > .gm-own-edit'));
+  for (let i = 0; i < 5; i++) await settle();
+  const form = p.$('div.gm-composer');
+  assert.ok(p.document.activeElement === form.querySelector('textarea'));
+  const bin = form.querySelector('.gm-compose-delete');
+  assert.deepEqual([bin.getAttribute('aria-label'), bin.title, bin.textContent.trim()], ['Delete', 'Delete', '']);
+  const said = form.querySelector('textarea').getAttribute('aria-describedby').split(' ').map((id) => p.document.getElementById(id).textContent).join(' ');
+  assert.match(said, /Esc leaves it as it was/);
+});
+
+test('one being written again is kept over a render, wherever it is by then, and not offered Delete once someone has replied', async () => {
+  const p = threads();
+  await p.press('~# [ ] Alone');
+  p.type('Half wr');
+  const now = THREADS.replace('One line.', 'Zero.\n\nOne line.').replace('~~# And again.\n', '~~# And again.\n~~m Hm.\n');
+  p.show(now);
+  const form = p.$('div.gm-composer');
+  assert.equal(form.querySelector('textarea').value, 'Half wr');
+  assert.equal(form.closest('.gm-aside-cell').dataset.thread, String(on('~# [ ] Alone') + 2));
+  assert.equal(form.querySelector('.gm-compose-delete'), null);
+  await p.write('Written.');
+  assert.equal(withEdits(now, p.edits()[0].edits), now.replace('Alone.', 'Written.'));
+});
+
+test('a page that gives no way to change an aside opens none, as one written for an earlier reader', async () => {
+  const p = threads({ sink: () => {} });
+  assert.equal(await p.press('~# [ ] Alone'), null);
+  assert.equal(p.$('.gm-own-edit'), null);
+  assert.ok(p.$('.gm-reply-add'), 'though one can be written');
+});
+
+test('Delete and the pencil take 24 pixels square, in a control\'s ink, and are drawn in the system\'s colours', () => {
+  const css = fs.readFileSync(new URL('./asides.css', import.meta.url), 'utf8');
+  assert.match(css, /\.gm-compose-delete,\n\.gm-own-edit \{[^}]*width: 24px;\n {2}height: 24px;[^}]*color: var\(--gm-control-ink\);/);
+  assert.doesNotMatch(css, /\.gm-own-edit[^{]*\{[^}]*opacity/, 'and the pencil always shows');
+  const forced = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
+  assert.match(forced, /\.gm-compose-delete, \.gm-own-edit,[^{]*\{\s*border-color: ButtonText;\s*background: ButtonFace;\s*color: ButtonText;/);
+});
+
+/** The composer open on Alone, `box` tall at `y` in a frame 700 tall, and the app's word on what's on the screen. */
+async function phone({ y = 600, tall = 100, touch = true } = {}) {
+  const p = threads();
+  p.window.matchMedia = (q) => ({ matches: touch && q === '(any-pointer: coarse)' });
+  await p.press('~# [ ] Alone');
+  const by = [];
+  p.window.scrollBy = (x, d) => { by.push(d); y -= d; };
+  const root = p.document.documentElement;
+  let high = 700;
+  Object.defineProperty(root, 'clientHeight', { get: () => high });
+  Object.defineProperty(root, 'scrollHeight', { get: () => 1000 + (parseFloat(root.style.paddingBottom) || 0) });
+  p.$('div.gm-composer').getBoundingClientRect = () => ({ top: y, bottom: y + tall });
+  p.$('div.gm-composer textarea').getBoundingClientRect = () => ({ top: y, bottom: y + tall - 30 });
+  const told = (covered, m = {}) => p.send({ type: 'showing', top: 0, bottom: 700 - covered, tall: 772 - covered, ...m });
+  /** The window made shorter by `less`, not covered. */
+  const shrunk = (less) => { high = 700 - less; told(less); };
+  const still = () => new Promise((resolve) => setTimeout(resolve, 150));
+  return { ...p, by, root, told, shrunk, still };
+}
+
+test('a keyboard coming up over the composer has the page scrolled to it, once it\'s still, and not again as the page is scrolled by hand', async () => {
+  const p = await phone();
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing'), [{ type: 'showing', on: true }], 'it asks what\'s on the screen');
+  p.told(0);
+  await p.still();
+  assert.deepEqual(p.by, [], 'nothing covers it');
+  p.told(60);
+  await p.still();
+  assert.deepEqual(p.by, [], 'nor does a browser\'s own bar');
+  p.told(200);
+  p.told(336);
+  assert.deepEqual(p.by, []);
+  await p.still();
+  assert.deepEqual(p.by, [700 - (700 - 336 - 8)], 'its end just over the keyboard');
+  p.told(336, { top: 90, bottom: 454 });
+  await p.still();
+  assert.equal(p.by.length, 1);
+  p.told(0);
+  p.told(336);
+  await p.still();
+  assert.equal(p.by.length, 1, 'up again, with it in sight already');
+});
+
+test('a window made shorter by its keyboard is scrolled the same, as it\'s typed in too, and not as it grows back', async () => {
+  const p = await phone();
+  p.told(0);
+  await p.still();
+  p.shrunk(336);
+  await p.still();
+  assert.deepEqual(p.by.splice(0), [344]);
+  const form = p.$('div.gm-composer');
+  form.getBoundingClientRect = () => ({ top: 256, bottom: 380 });
+  p.type('More,\nand more');
+  assert.deepEqual(p.by.splice(0), [24], 'a row more');
+  form.getBoundingClientRect = () => ({ top: -60, bottom: 40 });
+  p.shrunk(0);
+  await p.still();
+  assert.deepEqual(p.by, [], 'grown back, left where it is');
+});
+
+test('without a touch screen, a window made shorter leaves the page as it is', async () => {
+  const p = await phone({ touch: false });
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing'), []);
+  p.shrunk(336);
+  await p.still();
+  p.type('More');
+  assert.deepEqual(p.by, []);
+});
+
+test('a page scrolled by hand as the keyboard comes up is left there, till something\'s typed', async () => {
+  const p = await phone();
+  p.told(336);
+  p.window.dispatchEvent(new p.window.Event('touchmove'));
+  await p.still();
+  assert.deepEqual(p.by, []);
+  p.type('More');
+  assert.equal(p.by.length, 1);
+});
+
+test('at the page\'s end there\'s room made to scroll by, gone once the composer is, which then asks no more', async () => {
+  const p = await phone();
+  p.told(336);
+  await p.still();
+  assert.equal(p.root.style.paddingBottom, '44px', '344 to go, and 300 there');
+  p.key('Escape');
+  assert.equal(p.root.style.paddingBottom, '');
+  assert.deepEqual(p.posted.filter((m) => m.type === 'showing').at(-1), { type: 'showing', on: false });
+});
+
+test('a composer taller than what the keyboard leaves is scrolled to the caret\'s line', async () => {
+  const p = await phone({ y: 100, tall: 900 });
+  // The text to the caret 830 tall, its last line 24 of them.
+  const { scrollHeight } = Object.getOwnPropertyDescriptors(p.window.Element.prototype);
+  Object.defineProperty(p.window.Element.prototype, 'scrollHeight', { get: () => 830, configurable: true });
+  p.$('div.gm-composer textarea').style.lineHeight = '24px';
+  p.told(336);
+  await p.still();
+  if (scrollHeight) Object.defineProperty(p.window.Element.prototype, 'scrollHeight', scrollHeight);
+  assert.deepEqual(p.by, [1000 - (700 - 336 - 8)], 'its line at 906, and Write under it');
+  assert.equal(p.$$('div.gm-composer textarea').length, 1);
+});
+
+test('what\'s typed in the composer is 16 pixels or more on a touch screen, and as it was with a mouse', () => {
+  const css = fs.readFileSync(new URL('./asides.css', import.meta.url), 'utf8');
+  assert.match(css, /@media screen and \(hover: none\) \{\n {2}\.gm-composer textarea \{ font-size: max\(16px, 1em\); \}\n\}/);
 });

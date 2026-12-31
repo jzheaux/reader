@@ -52,7 +52,7 @@ test('with --day it writes each issue\'s wording into batch.md, which reader ren
 
   const { body, title } = render(text);
   assert.equal(title, 'Batch 2026-11-22');
-  assert.match(body, /aria-label="Send to Codex"/);
+  assert.match(body, /<input[^>]*> <span[^>]*>Send to Codex</);
   assert.match(body, /<span class="section-title"[^>]*>gh-10 Ready to go<\/span><button type="button" class="section-done"/);
   assert.match(body, /href="https:\/\/github\.com\/acme\/reader\/issues\/10"/);
   assert.doesNotMatch(body, /gm-aside|qa-card/, 'the body\'s look-alikes stay text');

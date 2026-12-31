@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { render } from '../../src/render.js';
 import { slides } from '../../src/slides.js';
 import { cleared } from './index.js';
+import { names } from '../../test/dom.js';
 
 test('Q: and A: lines become an exchange', () => {
   const { body } = render('- a bullet\nQ: Why?\nA (Thomas): Because.\n\n   More.\nQ (audience): And?\nA: So.\n\n\\A: plain\n');
@@ -164,7 +165,7 @@ test('a Try card\'s label is a box, ticked once it\'s been tried', () => {
 test('( ) on an answer\'s line is radio buttons in a row, a group named by the question, each knowing its line with only it picked', () => {
   const md = 'Q (Claude): Put the *page bar* fix in 0.0.4?\nA (Josh): ( ) Yes (x) No ( ) **Later**\nA: ( ) Sat ( ) Sun\n';
   const { body } = render(md);
-  assert.match(body, /<span class="qa-name">Josh<\/span><span class="qa-choices" role="radiogroup" aria-label="Put the page bar fix in 0\.0\.4\?" data-line="1" data-text="A \(Josh\): \( \) Yes \(x\) No \( \) \*\*Later\*\*" data-off="A \(Josh\): \( \) Yes \( \) No \( \) \*\*Later\*\*" data-answered="true">/);
+  assert.match(body, /<span class="qa-name">Josh<\/span><span class="qa-choices" role="radiogroup" aria-labelledby="words:\d+" data-line="1" data-text="A \(Josh\): \( \) Yes \(x\) No \( \) \*\*Later\*\*" data-off="A \(Josh\): \( \) Yes \( \) No \( \) \*\*Later\*\*" data-answered="true">/);
   const radios = [...body.matchAll(/<label class="qa-choice"><input type="radio" class="qa-box" name="qa-(\d)" data-on="([^"]*)"( checked)?> (.*?)<\/label>/g)]
     .map((m) => [m[1], m[2], Boolean(m[3]), m[4]]);
   assert.deepEqual(radios, [
@@ -182,7 +183,7 @@ test('( ) on an answer\'s line is radio buttons in a row, a group named by the q
 
 test('a blank as one of an answer\'s choices is a blank, beside a button of its own named by it', () => {
   const { body } = render('Q: Ship it?\nA: ( ) Yes ( ) [@ Something else: (x) maybe]\n');
-  assert.match(body, /<span class="qa-choice qa-choice-blank"><label class="qa-choice-box"><input type="radio" class="qa-box" name="qa-1" data-on="A: \( \) Yes \(x\) \[@ Something else: \(x\) maybe\]" aria-label="Something else"><\/label><span class="field field-inline" data-line="1"[^>]*>/);
+  assert.match(body, /<span class="qa-choice qa-choice-blank"><label class="qa-choice-box"><input type="radio" class="qa-box" name="qa-1" data-on="A: \( \) Yes \(x\) \[@ Something else: \(x\) maybe\]" aria-labelledby="words:\d+"><\/label><span id="words:\d+"><span class="field field-inline" data-line="1"[^>]*>/);
   assert.match(body, /data-answered="false"/, 'a mark in the blank\'s answer is the answer\'s');
 });
 
@@ -251,18 +252,19 @@ test('a Q: in a numbered item is drawn as a question inside it, its choices unde
 
 test('a Q: and A: in a bullet\'s or a task\'s item are an exchange inside it, nesting under each other as at the margin (gh-302)', () => {
   const bullet = render('- one\n- two\n\n  Q: Under two?\n  A: ( ) Yes ( ) No\n    Q: Nested?\n\nafter\n').body;
-  assert.match(bullet, /<p>two<\/p>\n<ul>\n<li class="qa qa-q" id="Q1"><span class="qa-label">Q<\/span>Under two\?<\/li>\n<li class="qa qa-a"><span class="qa-label">A<\/span><span class="qa-choices" role="radiogroup" aria-label="Under two\?" data-line="4" data-text=" {2}A: \( \) Yes \( \) No"/);
+  assert.match(bullet, /<p>two<\/p>\n<ul>\n<li class="qa qa-q" id="Q1"><span class="qa-label">Q<\/span><span id="(words:\d+)">Under two\?<\/span><\/li>\n<li class="qa qa-a"><span class="qa-label">A<\/span><span class="qa-choices" role="radiogroup" aria-labelledby="\1" data-line="4" data-text=" {2}A: \( \) Yes \( \) No"/);
   assert.match(bullet, /<\/span>\n<ul>\n<li class="qa qa-q" id="Q2"><span class="qa-label">Q<\/span>Nested\?<\/li>/);
   assert.match(bullet, /<\/ul>\n<p>after<\/p>/);
   const task = render('- [ ] Fix it\n\n  Good (Josh): it\'s small\n').body;
-  assert.match(task, /aria-label="Fix it"> Fix it<\/p>\n<ul>\n<li class="qa qa-card qa-good" id="G1"><span class="qa-label qa-toggle"[^>]*data-line="2" data-on=" {2}Good \[x\] \(Josh\): it's small"/);
+  assert.match(task, /aria-labelledby="words:\d+"> <span id="words:\d+">Fix it<\/span><\/p>\n<ul>\n<li class="qa qa-card qa-good" id="G1"><span class="qa-label qa-toggle"[^>]*data-line="2" data-on=" {2}Good \[x\] \(Josh\): it's small"/);
   assert.match(render('- one\n\n  \\Q: as typed\n').body, /<p>Q: as typed<\/p>/);
 });
 
 test('a - Q: bullet is a question, its choices under it, and a - A: straight after it its answer, each its own bullet; 1) Good: keeps its number (gh-302)', () => {
   const { body } = render('- Q (Claude): Ship it?\n  - ( ) Yes\n  - ( ) No\n- Q (Claude): Or later?\n- A: ( ) Now ( ) Later\n');
   assert.match(body, /<ul>\n<li>\n<ul>\n<li class="qa qa-q" id="Q1"><span class="qa-label">Q<\/span><span class="qa-name">Claude<\/span>Ship it\?<\/li>\n<\/ul>\n<ul data-answered="false">\n<li class="task"><input type="radio"[^>]*data-on=" {2}- \(x\) Yes"/);
-  assert.match(body, /<li class="qa qa-a"><span class="qa-label">A<\/span><span class="qa-choices" role="radiogroup" aria-label="Or later\?" data-line="4" data-text="- A: \( \) Now \( \) Later"/);
+  assert.match(body, /<li class="qa qa-a"><span class="qa-label">A<\/span><span class="qa-choices" role="radiogroup" aria-labelledby="words:\d+" data-line="4" data-text="- A: \( \) Now \( \) Later"/);
+  assert.ok(names(body, '.qa-choices').includes('Or later?'));
   assert.match(body, /data-on="- A: \(x\) Now \( \) Later"/);
   const card = render('1) Good (Josh): kept\n2) Try: next\n').body;
   assert.match(card, /<li data-n="1" id="1">\n<ul>\n<li class="qa qa-card qa-good" id="G1"><span class="qa-label qa-toggle"[^>]*data-on="1\) Good \[x\] \(Josh\): kept" data-off="1\) Good \(Josh\): kept">G<\/span>/);
@@ -280,7 +282,8 @@ test('an aside under a question in a list\'s item goes beside it (gh-302)', () =
 
 test('a nested answer\'s choices are named by its own question and write its line as indented', () => {
   const { body } = render('Q: Top?\nA: Split it.\n  Q: Part A?\n  A: ( ) Now ( ) [@ Something else]\n');
-  assert.match(body, /<span class="qa-choices" role="radiogroup" aria-label="Part A\?" data-line="3" data-text=" {2}A: \( \) Now \( \) \[@ Something else\]"/);
+  assert.match(body, /<span class="qa-choices" role="radiogroup" aria-labelledby="words:\d+" data-line="3" data-text=" {2}A: \( \) Now \( \) \[@ Something else\]"/);
+  assert.ok(names(body, '.qa-choices').includes('Part A?'));
   assert.match(body, /data-on=" {2}A: \(x\) Now \( \) \[@ Something else\]"> Now<\/label>/);
 });
 

@@ -3,13 +3,13 @@
  *
  *   GET  /api/info             content root and name, reader's version: { label, url, release }, when its day starts, in minutes after midnight (`--day-starts`), and who's writing, `writer`, the first word of `git config user.name` (src/writer.js); `dev: true` with --dev
  *   GET  /api/dev              under `npm run dev` only, { boot, app }: this start of the server, and the app's own files' fingerprint (src/dev.js)
- *   GET  /api/tree             listable files, newest first, each with its date; today's date; and the folders today's file could be started in
+ *   GET  /api/tree             listable files, newest first, each with its date, and, if it has any threads open, `threads`: { waiting, open }, how many wait on who's writing (theirs, with a last reply that isn't) and how many are open in all, once git has said who that is; today's date; and the folders today's file could be started in
  *   GET  /api/start-day?dir=   { from, to, mtime, css, body }: the folder's latest file, drawn whole and open, to clear its answers
  *   POST /api/start-day        { dir, from, mtime, edits } -> { path, from, mtime }: today's file, made from it with `edits` made
  *   GET  /api/copy?path=&today=&clear=   { from, to, mtime, date }: what a copy of it would be called, today's if `today` and it's dated; with `clear`, drawn whole and open as above, { css, body }
  *   POST /api/copy             { path, mtime, edits, today? } -> { path, from, mtime }: and made, with `edits` made
  *   GET  /api/file?path=       { text, mtime }
- *   PUT  /api/file             { path, text, baseMtime, force?, explicit?, worked? }
+ *   PUT  /api/file             { path, text, baseMtime, force?, explicit?, worked? } -> { path, mtime, threads }, `threads` as in the tree
  *   POST /api/new              { name? }
  *   POST /api/branch           { from, to } -> a copy of a document, as another version
  *   POST /api/promote          { path, base } -> { path, moved: [{ from, to }] }
@@ -29,7 +29,7 @@
  *   GET  /r/<id>               a live review page (src/review.js), drawn from its branch as it is now; 404 once it
  *                              isn't live; reached at any name reader answers to, a reviewer's (`--review-host`) too
  *   POST /api/render           { text, path? } -> { css, body, title, deck }
- *                              { text, path?, pages: true } -> for a deck, { css, title, deck, pages: [{ body, line }] }
+ *                              { text, path?, pages: true } -> for a deck, { css, title, notes, deck, pages: [{ body, line }] }
  *   POST /api/slides           { text, path? } -> { css, title, slides: [{ body, notes, notesHtml, line, at, budget, plan, transition }], end }
  *   GET  /content/<path>       raw bytes (PDFs, images a note links to)
  *   POST /api/send-back        a review sent back from its copy's page, `{ copy, token, changes }` as text/plain:
@@ -93,6 +93,7 @@ import { fileURLToPath } from 'node:url';
 import { createContent, DOC_EXTS, PathError } from './content.js';
 import { today } from './dates.js';
 import { render } from './render.js';
+import { openThreads, threadCounter } from './threads.js';
 import { extract, closesAt } from './page.js';
 import { slides, pages, isDeck, isSlides } from './slides.js';
 import { exportHtml } from './export.js';
@@ -300,6 +301,10 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   const reviews = createReviews(content);
   // Who's writing, by git, unless told (a test): asked now, not waited on.
   const writing = writer !== undefined ? Promise.resolve(String(writer ?? '')) : askWriter(content.root);
+  // The list doesn't wait on git either: until it's said who that is, no
+  // threads are counted. The app asks for the list after /api/info, which waits.
+  let threads = (files) => files;
+  writing.then((me) => { threads = threadCounter(content, me); });
   // reader's own folder, for `$reader/…` in dev mode only, as it says where
   // reader is installed; read, never written.
   const source = dev ? createContent(path.resolve(HERE, '..')) : null;
@@ -438,7 +443,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
           ...(arrived.has(f.path) && { arrived: arrived.get(f.path) }),
           ...(liveText != null && { live: liveOf(liveText, at) }),
         }));
-        return sendJson(res, { files: listed, today: day, starts: content.startable(day, files) });
+        return sendJson(res, { files: threads(listed), today: day, starts: content.startable(day, files) });
       }
       if (route === '/api/start-day') {
         const { text, ...start } = content.startFrom(url.searchParams.get('dir') ?? '', today(now, dayStarts));
@@ -482,8 +487,8 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     if (route === '/api/render' && req.method === 'POST') {
       // A deck being worked through is drawn a page to a slide.
       if (body.pages && isDeck(body.text)) {
-        const { css, title, anchors, pages: list } = pages(body.text, { file: body.path, read });
-        if (list.length) return sendJson(res, { css, title, anchors, pages: list, deck: true, present: isSlides(body.text) });
+        const { css, title, anchors, notes, pages: list } = pages(body.text, { file: body.path, read });
+        if (list.length) return sendJson(res, { css, title, anchors, notes, pages: list, deck: true, present: isSlides(body.text) });
       }
       return sendJson(res, { ...render(body.text, { file: body.path, read, lines: true }), deck: isDeck(body.text), present: isSlides(body.text) });
     }
@@ -505,7 +510,7 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
         force: Boolean(body.force),
         explicit: Boolean(body.explicit),
       });
-      return sendJson(res, result);
+      return sendJson(res, { ...result, threads: openThreads(body.text, await writing) });
     }
     if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body.drawn);
     if (route === '/api/review-copy/close' && req.method === 'POST') {

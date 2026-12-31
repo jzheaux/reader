@@ -102,6 +102,15 @@
  *     window as `preview:up` instead, its `detail` the message, for a
  *     script of the page's to hear.
  *
+ *   Preview.showing(hear)
+ *     Calls `hear({ top, bottom, tall })` with the part of the page that's
+ *     on the screen, from the top of the window or the frame, and how tall
+ *     the part of the whole window that shows is, were it not zoomed: less
+ *     when a keyboard covers it, or makes it shorter. It's called soon, and
+ *     each time that changes, till the function it returns is called. A
+ *     page of its own reads its visualViewport; a frame's is the whole frame
+ *     whatever covers it, so there the app says (static/app/showing.js).
+ *
  *   Preview.source, Preview.writer
  *     The file as the app's editor holds it, set by each render, for what
  *     writes into it by more than a line it was drawn from (an aside,
@@ -313,6 +322,27 @@
       this.address = { ...params };
       up({ type: 'address', params: this.address });
       window.dispatchEvent(new Event('preview:address'));
+    },
+    showing(hear) {
+      if (!ALONE) {
+        const told = (e) => { if (this.fromApp(e) && e.data?.type === 'showing') hear(e.data); };
+        window.addEventListener('message', told);
+        up({ type: 'showing', on: true });
+        return () => {
+          window.removeEventListener('message', told);
+          up({ type: 'showing', on: false });
+        };
+      }
+      const v = window.visualViewport;
+      if (!v) return () => {};
+      const say = () => hear({ top: v.offsetTop, bottom: v.offsetTop + v.height, tall: v.height * v.scale });
+      v.addEventListener('resize', say);
+      v.addEventListener('scroll', say);
+      say();
+      return () => {
+        v.removeEventListener('resize', say);
+        v.removeEventListener('scroll', say);
+      };
     },
     get workable() {
       return workable;

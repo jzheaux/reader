@@ -24,3 +24,9 @@
   .progress progress::-webkit-progress-value { background: var(--gm-accent); }
   .progress progress::-moz-progress-bar { background: var(--gm-accent); }
 }
+
+/* In a row (features/row), a bar beside the box or picture takes the width that's left. */
+.row-rest > p:has(> .progress:first-child) { display: flex; align-items: center; gap: var(--gm-space-3); }
+/* min-width: 0, as Firefox otherwise keeps the bar as wide as a browser draws one, pushing the words past the edge (gh-250) */
+.row-rest > p > .progress:first-child { flex: 1; min-width: 0; }
+.row-rest > p > .progress:first-child progress { flex: 1; width: auto; min-width: 3em; }

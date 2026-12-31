@@ -2,12 +2,13 @@
  * The features the renderer is built from, in the order their markdown-it
  * plugins are applied. Each is a directory here holding what it needs:
  *
- *   { name, requires?, plugin?, html?, css?, raw?, late?, keys?, moved?, closes?, clears?, preview?, lazy?, modules?, review? }
+ *   { name, requires?, plugin?, html?, css?, raw?, late?, keys?, moved?, closes?, clears?, preview?, lazy?, modules?, threads?, review? }
  *
- * - `requires`: the names of the features this one is built on, whose
- *   tokens, classes or events it reads, as steps reads tasks' boxes and
- *   draws on badges' badges. It still imports nothing from them. Each must
- *   be in the list, and come before it, or loading the list fails.
+ * - `requires`: the names of the features whose tokens or classes this one
+ *   reads, as steps reads tasks' boxes and draws on badges' badges. It still
+ *   imports nothing from them. Each must be in the list, and come before
+ *   it, or loading the list fails; a test finds one read and not named. A
+ *   rule for two of them together is in the later one's stylesheet.
  * - `plugin`: a markdown-it plugin.
  * - `html`: a pass over the finished page's HTML, for what the tokens don't
  *   reach (the masthead, say).
@@ -53,9 +54,15 @@
  *   `location` as a lazy script is: served with every module it imports,
  *   at its place in reader (`/features/source.js`), as the asides' writer
  *   is for their composer (gh-320).
+ * - `threads`: `(text, me) => { waiting, open }`, how many conversations in
+ *   a file, as written, are still open, and how many of those are waiting on
+ *   `me`, the first name of who's writing, which the file list shows beside
+ *   its name (src/threads.js): asides' threads whose box isn't ticked, and
+ *   those `me` opened that someone else replied to last.
  * - `review`: what a review copy (#68, src/review.js) takes of the feature
  *   that writes a reviewer's notes, asides: `{ key, declare, check, apply,
- *   merge, sentLine, textRefused, Refused }` (features/asides/review.js).
+ *   merge, sentLine, textRefused, Refused, added, insert, read, count, extent }`
+ *   (features/asides/review.js).
  *   One feature has it; without it, there are no review copies.
  */
 
@@ -100,19 +107,22 @@ import unmerged from './unmerged/index.js';
 import tabs from './tabs/index.js';
 import fold from './fold/index.js';
 
-// open-until comes first, so that in the preview frame the page is judged
-// open or closed before any other feature puts back what it kept. styles
-// comes after qa and attributions: a `:::` block marks a line after
-// qa has made it a list item, and after an attribution's dash is marked, as
-// it does any other. highlight comes before puzzles, which wraps the fence
-// rule it finds, as mermaid, music, headline and number do. columns, row, grid and cards come after
-// styles, which leaves them the lines their blocks open and close on. date comes after fields, so the lines
-// it keeps are as written, without its marks. tasks comes after date, as a box
-// is named by the words beside it, a date's among them; the lines it writes
-// back are the file's as written (`env.written`), so date's marks aren't in them. tabs comes last, so the
-// words it compares are the ones the others leave as text; only the `late`
-// plugins, which find the words an aside chooses, come after it. fold
-// comes after it, marking a heading by its line as written, whoever draws it.
+// Each comes after the ones it requires. What else the order decides, for
+// features that read nothing of each other's:
+// - open-until is first, so that in the preview frame the page is judged
+//   open or closed before any other feature puts back what it kept.
+// - fields comes before date and tasks, so the lines it keeps are as
+//   written, without the marks they leave in them.
+// - qa and attributions come before styles, so a line's braces are found
+//   after qa's label, and an attribution's dash before a block's marks.
+// - alerts comes before ingredients, so a callout's `[!NOTE]` isn't an item.
+// - highlight comes before puzzles, which wraps the fence rule it finds, as
+//   mermaid, music, headline and number do; and after styles, which takes
+//   its marks out of a fence before its callouts are read.
+// - qa and tasks come before progress, which counts whatever they tag as
+//   answered or done.
+// - asides comes before styles and ordinals, for its `late` plugin, which
+//   finds the words an aside chooses, to come before theirs.
 export const FEATURES = checkRequires([openUntil, asides, fields, qa, definitions, sizes, alerts, attributions, styles, columns, row, unmerged, grid, cards, date, tasks, scripture, scriptureLds, search, rfc, pitch, timer, count, progress, social, math, arrows, ordinals, emoji, highlight, mermaid, music, headline, number, badges, steps, ingredients, puzzles, tabs, fold]);
 
 /**

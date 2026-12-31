@@ -179,6 +179,19 @@ test("a review's dot, on a file's row, reads at 3:1 on the list, its row and the
   }
 });
 
+test("a file's threads waiting on you are counted in the document's amber, which stands out from every row at 3:1, its number reading on it", () => {
+  const [, ground, ink] = block(style, '.threads {').match(/background: var\(--([\w-]+)\); color: var\(--([\w-]+)\)/);
+  for (const [theme, t, d, least] of [
+    ['light', light, doc.light, 4.5], ['dark', dark, doc.dark, 4.5],
+    ['light, more contrast', appMore.light, docMore.light, 7], ['dark, more contrast', appMore.dark, docMore.dark, 7],
+  ]) {
+    assert.equal(t[ground], d['gm-amber'], `${theme} --${ground}, as on a reviewer's chip`);
+    readable(t[ink], t[ground], `${theme} --${ink} on --${ground}`, least);
+    // plain, hovered, open
+    for (const row of ['panel', 'line-soft', 'row']) readable(t[ground], t[row], `${theme} --${ground} on --${row}`, 3);
+  }
+});
+
 test("the speaker view's pace reads on its ground", () => {
   for (const [theme, s] of Object.entries(speakers)) {
     for (const ink of ['ahead', 'on-pace', 'behind', 'warn']) for (const ground of ['bg', 'panel']) readable(s[ink], s[ground], `${theme} ${ink} on --${ground}`);

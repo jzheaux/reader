@@ -7,6 +7,4 @@
 .column { display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
 .column > :first-child { margin-top: 0; }
 .column > :last-child { margin-bottom: 0; }
-/* a box alone in its column fills it, so a row of them lines up */
-.column > :only-child:is(.number, .headline) { flex: 1; width: auto; max-width: none; }
 .column > figure:only-child img { margin: 0 auto; }

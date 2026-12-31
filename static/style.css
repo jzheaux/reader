@@ -196,7 +196,9 @@ button, .ghost { font: inherit; font-size: 13px; border-radius: 7px; cursor: poi
 .new-form { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg); }
 /* A review in, not yet opened: a dot at the name's upper right, drawn as a
    border so it stays in the system's colours. Its words are for a screen reader. */
-.file .name-line { display: flex; align-items: flex-start; max-width: 100%; }
+.name-line { display: flex; align-items: flex-start; max-width: 100%; }
+/* how many threads in it are waiting on you, marked as on a reviewer's chip (.gm-unresolved) */
+.threads { flex: none; align-self: center; min-width: 16px; margin-left: 6px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; background: var(--amber); color: var(--panel); }
 .file .arrived { flex: none; width: 0; height: 0; margin: 3px 0 0 4px; border: 4px solid var(--news); border-radius: 50%; overflow: hidden; color: transparent; font-size: 0; }
 
 /* what the list has to say for itself, when it has no rows to say it with */
@@ -545,6 +547,7 @@ button, .ghost { font: inherit; font-size: 13px; border-radius: 7px; cursor: poi
   .page-dot.done::before { background: CanvasText; }
   .page-dot.now::before { outline: 2px solid Highlight; outline-offset: 2px; }
   .page-block.done { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .threads { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .toast { border: 1px solid CanvasText; }
   .side-icon[aria-disabled="true"] { color: GrayText; opacity: 1; }
   #todayBtn[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }

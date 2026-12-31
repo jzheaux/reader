@@ -10,11 +10,12 @@ import { app, globals } from './dom.js';
 mock.timers.enable({ apis: ['setTimeout'] });
 
 const window = globals(app());
+let notes = 2;
 globalThis.fetch = async (url) => {
   const ask = String(url);
   const out = ask.startsWith('/api/info') ? { name: 'notes', root: '/notes', writer: 'Josh' }
     : ask.startsWith('/api/tree') ? { files: [{ path: 'a.md', type: 'md', mtime: 1 }] }
-    : ask.startsWith('/api/render') ? { css: '', body: '<div class="gm-doc"><p>A</p></div>', title: 'A', deck: false }
+    : ask.startsWith('/api/render') ? { css: '', body: '<div class="gm-doc"><p>A</p></div>', title: 'A', deck: false, notes }
     : { text: '# A\n', mtime: 1 };
   return { ok: true, json: async () => out };
 };
@@ -35,6 +36,19 @@ test('the page is drawn with the file as the editor holds it, and who\'s writing
   assert.equal(m.source, '# A\n');
   assert.equal(m.source, el.editor.value);
   assert.equal(m.writer, 'Josh');
+});
+
+test('the status bar counts the asides the page was drawn with, not the lines that look like one (gh-319)', async () => {
+  assert.equal(el.counts.textContent, '2 words · 2 asides');
+  notes = 1;
+  el.editor.value = '# A\n~ one,\n~ of two lines\n';
+  const { renderNow } = await import('../static/app/render.js');
+  await renderNow();
+  assert.match(el.counts.textContent, / · 1 aside$/);
+  notes = 0;
+  await renderNow();
+  assert.doesNotMatch(el.counts.textContent, /aside/);
+  el.editor.value = '# A\n';
 });
 
 test('an aside\'s edit is written without the page being worked; a box\'s still is', () => {

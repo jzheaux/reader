@@ -113,6 +113,8 @@ export function music(md) {
 
 export default {
   name: 'music',
+  // The fence's copy button goes once the staff is drawn over it.
+  requires: ['highlight'],
   plugin: music,
   css: fs.readFileSync(new URL('./music.css', import.meta.url), 'utf8'),
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),

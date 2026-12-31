@@ -210,12 +210,31 @@ function arrived(b, files) {
   // A dot, its words for a screen reader and the pointer.
   mark.textContent = 'review in';
   mark.title = 'A review came back, not yet opened';
-  // At the name's upper right: the two in a line of their own, over the row's sub.
-  const name = b.querySelector('.name');
-  const line = document.createElement('span');
-  line.className = 'name-line';
-  name.replaceWith(line);
-  line.append(name, mark);
+  // At the name's upper right.
+  besideName(b, mark);
+}
+
+/** How many threads in `files` are waiting on you, beside a row's name (gh-255), and, to the pointer and a screen reader, how many are open in all; nothing when none is waiting. */
+function threadsIn(b, files) {
+  const all = (which) => files.reduce((sum, f) => sum + (f.threads?.[which] ?? 0), 0);
+  const n = all('waiting');
+  if (!n) return;
+  const rest = ` waiting on you, ${all('open')} open in all`;
+  const mark = Object.assign(document.createElement('span'), { className: 'threads', textContent: n, title: `${n}${rest}` });
+  mark.append(Object.assign(document.createElement('span'), { className: 'vh', textContent: rest }));
+  besideName(b, mark);
+}
+
+/** Puts `mark` after a row's name, the two in a line of their own, over the row's sub. */
+function besideName(b, mark) {
+  let line = b.querySelector('.name-line');
+  if (!line) {
+    const name = b.querySelector('.name');
+    line = Object.assign(document.createElement('span'), { className: 'name-line' });
+    name.replaceWith(line);
+    line.append(name);
+  }
+  line.append(mark);
 }
 
 /** A file, or a file and its versions, which opens the main one. */
@@ -225,6 +244,7 @@ function rowItem(row, { dir = '' } = {}) {
     const f = row.file;
     const b = button('file', row.name, [dir, f.type === 'pdf' ? 'pdf' : ''].filter(Boolean).join(' · '));
     arrived(b, [f]);
+    threadsIn(b, [f]);
     fileButton(b, f.path);
     li.append(b, actions([
       f.type === 'md' && action('branch', 'Branch: copy as another version', () => branch(f.path)),
@@ -235,6 +255,7 @@ function rowItem(row, { dir = '' } = {}) {
   }
   const b = button('file group', row.name, [dir, `${row.versions.length} versions`].filter(Boolean).join(' · '));
   arrived(b, row.versions.map((v) => v.file));
+  threadsIn(b, row.versions.map((v) => v.file));
   fileButton(b, row.opens.path);
   b.dataset.group = row.name;
   b.dataset.dir = row.dir;
@@ -252,6 +273,7 @@ function versionItem(group, v) {
   const when = new Date(v.file.mtime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const b = button('file', v.variant || 'main', [when, v.file.type === 'pdf' ? 'pdf' : ''].filter(Boolean).join(' · '));
   arrived(b, [v.file]);
+  threadsIn(b, [v.file]);
   fileButton(b, v.file.path);
   const md = v.file.type === 'md';
   li.append(b, actions([
@@ -285,6 +307,7 @@ function folderItem(name) {
   const li = document.createElement('li');
   const dir = state.dir ? `${state.dir}/${name}` : name;
   const b = button('folder', name);
+  threadsIn(b, state.files.filter((f) => f.path.startsWith(`${dir}/`)));
   b.dataset.dir = dir;
   b.addEventListener('click', () => go(dir, null));
   li.append(b);

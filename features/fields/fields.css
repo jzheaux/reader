@@ -1,6 +1,8 @@
 .field {
-  /* a line of the blank, tall enough to write on: its own, not a gap */
-  --field-line: 1.9em;
+  /* a line of the blank, tall enough to write on: its own, not a gap. In
+     whole pixels, as WebKit draws each line's rule in a tile of whole pixels,
+     so a line of 27.2 drew its rules 28 apart, and the last was cut off (gh-345). */
+  --field-line: round(1.9em, 1px);
   --field-pad: var(--gm-space-2);
   display: flex;
   align-items: flex-start;
@@ -19,7 +21,8 @@
   max-width: 35%;
   font-family: var(--gm-sans);
   font-size: 0.85em;
-  line-height: calc(var(--field-line) / 0.85);
+  /* the blank's line, in the label's smaller type */
+  line-height: round(calc(1.9em / 0.85), 1px);
   padding: calc(var(--field-pad) / 0.85) 0;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -40,7 +43,9 @@
   padding: var(--field-pad) var(--gm-space-1);
   line-height: var(--field-line);
   overflow-wrap: anywhere;
-  background: linear-gradient(to top, var(--gm-field-rule) 2px, transparent 2px)
+  /* a pixel off the line's edge, so that where a blank starts partway through
+     a pixel, no sliver of the line above it shows over the first */
+  background: linear-gradient(to top, transparent 1px, var(--gm-field-rule) 1px 3px, transparent 3px)
     0 0 / 100% var(--field-line) repeat-y content-box;
 }
 .field:hover :is(.field-value, .field-held) { --gm-field-rule: var(--gm-ink); }

@@ -27,6 +27,13 @@
  * make, and is kept as an answer, its line as answered (src/answers.js),
  * one for each line, the last; on a live page, each is sent as it's made.
  *
+ * An aside of the reviewer's own opens in the composer when it's pressed
+ * (gh-344), to be written again or deleted. One written here is changed as
+ * it's kept; one the copy came with is kept as a change to it. On a live
+ * page either is sent as it's made, one already sent under the same id; and
+ * one the writer's reader won't take, as the writer has replied since, say,
+ * is put back as it was, saying why.
+ *
  * Send back is pressed once. A copy issued by a reader that can be reached
  * (#69) POSTs the changes there; otherwise, or when that fails, it saves a
  * new copy of this page, `story.<reviewer>.review.html`, with the asides
@@ -95,7 +102,9 @@ const reviewers = copy?.reviewers ?? [];
 if (!state.who && reviewers.length === 1) state.who = reviewers[0].alias;
 /** Who's reviewing, `{ alias, name }`, once known. */
 const who = () => reviewers.find((r) => r.alias === state.who) ?? null;
-let page = { src: '', origin: [] };
+// What a live page is sending now: nothing, or, while it's sending, the changes in it.
+let sending = [];
+let page = { src: '', origin: [], ids: [] };
 const lines = () => source.src.split(/\r?\n/).length;
 // The lines of the copy there's something to fill in on, found once it's known it's a copy.
 let open = null;
@@ -128,8 +137,10 @@ const inline = (m, before, src, after) => `${before}${copy.images?.[src] ?? src}
 /** The page drawn again, as the copy with the reviewer's asides in it. */
 /** The changes as `apply` takes them, without what this page keeps of each. */
 const bare = (changes) => changes.map((c) => {
-  const { sent, ...change } = c;
-  return sent === undefined ? c : change;
+  const change = { ...c };
+  delete change.sent;
+  delete change.before;
+  return change;
 });
 
 function draw() {
@@ -158,17 +169,22 @@ function textOf(at) {
   return (el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 2000);
 }
 
-/** The composer's sink: an aside kept as a change to the copy, and the page drawn with it. */
-function sink(record) {
-  if (state.sentAt) throw new Error('This copy has been sent back: nothing more can be sent from it.');
-  if (live?.closed) throw new Error('This page is closed for asides: it takes no more.');
-  if (!modes.commenting) throw new Error('This page is for filling in only: it takes no asides.');
-  const why = asides.textRefused(record.text.trim());
+/** Why no aside can be written or changed here now, or null. */
+function shut() {
+  if (state.sentAt) return 'This copy has been sent back: nothing more can be sent from it.';
+  if (live?.closed) return 'This page is closed for asides: it takes no more.';
+  if (!modes.commenting) return 'This page is for filling in only: it takes no asides.';
+  return null;
+}
+/** What an aside says, trimmed, or a refusal when it couldn't be sent back. */
+function sayable(text) {
+  const said = text.trim();
+  const why = asides.textRefused(said);
   if (why) throw new Error(`It can’t be sent back as it is: ${why}.`);
-  const line = asides.sentLine(page.src, page.origin, record.line);
-  if (line == null) throw new Error('That line isn’t one of the copy’s.');
-  const change = asides.check({ kind: 'aside', id: newId(), ...record, line, lineText: textOf(page.origin.indexOf(line)), text: record.text.trim() }, { alias: who()?.alias, lines: lines() });
-  const changes = [...state.changes, live ? { ...change, sent: false } : change];
+  return said;
+}
+/** Keeps `changes` in place of what's kept, once they can all be written, and draws the page with them. */
+function take(changes) {
   try {
     written(changes);
   } catch (err) {
@@ -180,6 +196,64 @@ function sink(record) {
   // so it isn't kept over the drawing and opened again.
   setTimeout(draw);
   if (live) flush();
+}
+
+/** The composer's sink: an aside kept as a change to the copy, and the page drawn with it. */
+function sink(record) {
+  const no = shut();
+  if (no) throw new Error(no);
+  const text = sayable(record.text);
+  const line = asides.sentLine(page.src, page.origin, record.line);
+  if (line == null) throw new Error('That line isn’t one of the copy’s.');
+  const change = asides.check({ kind: 'aside', id: newId(), ...record, line, lineText: textOf(page.origin.indexOf(line)), text }, { alias: who()?.alias, lines: lines() });
+  take([...state.changes, live ? { ...change, sent: false } : change]);
+}
+
+/** The reviewer's own aside that starts on `line` of the page, or that still reads `raw`, as it was typed, or null. */
+const readOwn = (line, raw) => (shut() || !who() ? null : asides.read(page.src, { line, alias: who().alias, raw }));
+/** The one a change is of, as it stands now. */
+function ownAt({ line, raw }) {
+  const no = shut();
+  if (no) throw new Error(no);
+  const at = readOwn(line, raw);
+  if (!at) throw new Error('It’s changed since you opened it: press Esc, and open it again.');
+  return at;
+}
+const checked = (change) => asides.check(change, { alias: who().alias, lines: lines() });
+/** `now` in place of `was`, a change kept here, to be sent on a live page; what was last sent is kept, to go back to. */
+const instead = (was, now) => (live ? { ...now, sent: false, ...(was?.sent || sending.includes(was) ? { before: bare([was])[0] } : was?.before && { before: was.before }) } : now);
+
+/** One of the reviewer's own written again: the change that wrote it, or one to the aside the copy came with. */
+function change(record) {
+  const { line } = ownAt(record);
+  const text = sayable(record.text);
+  const from = page.origin[line];
+  const was = state.changes.find((c) => (from == null ? c.id === page.ids[line] : c.kind === 'aside-edit' && c.line === from));
+  const kept = was ? bare([was])[0] : { kind: 'aside-edit', id: newId(), line: from, alias: who().alias };
+  const now = instead(was, checked({ ...kept, topics: record.topics, style: record.style, text }));
+  take(was ? state.changes.map((c) => (c === was ? now : c)) : [...state.changes, now]);
+}
+
+/** One of the reviewer's own taken out, with its replies, theirs too. */
+function remove(record) {
+  const at = ownAt(record);
+  if (!at.alone) throw new Error('Someone else has replied to it, so it stays.');
+  const alias = who().alias;
+  const from = page.origin[at.line];
+  // What was written here of the thread goes with it: every change that wrote a line of it.
+  const gone = new Set();
+  for (let l = at.line; l < at.line + asides.extent(page.src, at.line); l++) if (page.ids[l]) gone.add(page.ids[l]);
+  const kept = state.changes.flatMap((c) => {
+    if (!gone.has(c.id)) return [c];
+    if (c.kind === 'aside-edit' && c.line === from) return [];
+    // A live page may have sent it, or be sending it now, so it's told.
+    return live && c.kind === 'aside' ? [instead(c, { kind: 'aside-delete', id: c.id, alias })] : live ? [c] : [];
+  });
+  if (from != null) {
+    const edit = state.changes.find((c) => c.kind === 'aside-edit' && c.line === from);
+    kept.push(instead(edit, checked({ kind: 'aside-delete', id: edit?.id ?? newId(), line: from, alias })));
+  }
+  take(kept);
 }
 
 /**
@@ -255,6 +329,8 @@ const STYLE = `
 .rv-send:focus-visible, .rv-who:focus-visible { outline: 2px solid var(--gm-accent, Highlight); outline-offset: 2px; }
 @media (forced-colors: active) { .rv-send, .rv-who { border-color: ButtonText; background: ButtonFace; color: ButtonText; } }
 @media print { .rv-bar { display: none; } }
+/* On a phone, the composer's kept just above the keyboard (gh-344), where the bar would sit over it. */
+@media (hover: none) { :root:has(.gm-composer) .rv-bar { visibility: hidden; } }
 /* What it's about, in a frame beside it: the page keeps the rest of the window. */
 .rv-beside { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: var(--rv-beside, 50vw); display: none; flex-direction: column; background: var(--gm-paper, Canvas); border-left: 1px solid var(--gm-rule, GrayText); }
 .rv-beside-on .rv-beside { display: flex; }
@@ -413,12 +489,14 @@ function besides(address) {
   }, true);
 }
 let note = '';
-const plural = (n) => `${n} aside${n === 1 ? '' : 's'}`;
-/** How much `changes` are, said: `2 asides and 1 answer`. */
+const plural = (n, one = 'aside') => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** How much `changes` are, said: `2 asides, 1 change and 1 answer`, a change being one to an aside already there. */
 function told(changes) {
   const answers = changes.filter(isAnswer).length;
-  const notes = changes.length - answers;
-  return [notes && plural(notes), answers && `${answers} answer${answers === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || plural(0);
+  const notes = changes.filter((c) => c.kind === 'aside' && !c.before).length;
+  const again = changes.length - answers - notes;
+  const all = [notes && plural(notes), again && plural(again, 'change'), answers && plural(answers, 'answer')].filter(Boolean);
+  return all.join(', ').replace(/, (?=[^,]*$)/, ' and ') || plural(0);
 }
 // What the reviewer can do here, before they've done any.
 function hint() {
@@ -456,10 +534,10 @@ function tell() {
   if (live) {
     const unsent = [...state.changes.filter((c) => !c.sent), ...(earlier?.changes ?? [])];
     send.hidden = !unsent.length;
-    send.disabled = sending;
+    send.disabled = sending.length > 0;
     send.textContent = 'Send again';
     const answered = state.changes.filter((c) => c.sent && isAnswer(c)).length;
-    const done = mine() + state.changes.filter((c) => c.sent && !isAnswer(c)).length;
+    const done = Math.max(0, mine() - state.changes.filter((c) => !c.sent && c.kind === 'aside' && !c.before).length);
     const sentSaid = [done && plural(done), answered && `${answered} answer${answered === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
     said.textContent = note || (unsent.length
       ? `Reviewing as ${me.name}. ${told(unsent)} not sent yet, kept here.`
@@ -475,7 +553,8 @@ const SEND_TIMEOUT = 15000;
 
 /**
  * POSTs `changes` to the writer's reader: null once it has them, or else
- * what kept them from it, to say.
+ * what kept them from it, `{ why, refused }`, to say, and whether it was
+ * that the reader read them and wouldn't take them.
  */
 async function post(changes, base) {
   let res;
@@ -491,7 +570,7 @@ async function post(changes, base) {
       signal: AbortSignal.timeout?.(SEND_TIMEOUT),
     });
   } catch {
-    return 'The writer’s reader couldn’t be reached from here';
+    return { why: 'The writer’s reader couldn’t be reached from here' };
   }
   if (res.ok) return null;
   let why = '';
@@ -501,44 +580,74 @@ async function post(changes, base) {
     /* not said */
   }
   if (res.status === 429) why = 'too many have been sent for now';
-  return `The writer’s reader didn’t take them${why ? ` (${plain(why).replace(/\.$/, '')})` : ''}`;
+  return { why: `The writer’s reader didn’t take them${why ? ` (${plain(why).replace(/\.$/, '')})` : ''}`, refused: res.status === 422 };
 }
 
 
-/** How many asides and replies of the reviewer's the page was drawn with, each counted once. */
-function mine() {
-  const me = who();
-  if (!me) return 0;
-  const mark = new RegExp(`^[ \\t]*(~~?)${me.alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
-  let n = 0;
-  let last = null;
-  for (const line of source.src.split(/\r?\n/)) {
-    const m = mark.exec(line);
-    if (m && m[1] !== last) n++;
-    last = m ? m[1] : null;
-  }
-  return n;
+/** How many asides and replies on the page are the reviewer's. */
+const mine = () => (who() ? asides.count(page.src || source.src, who().alias) : 0);
+
+/** Whether a change is to an aside the writer's reader already has: one written again, or taken out. */
+const isAgain = (c) => c.kind === 'aside-edit' || c.kind === 'aside-delete' || Boolean(c.before);
+
+/**
+ * Sends `changes`, made to the text `base`: `{ why, back }`, `why` what
+ * kept any from being sent, and `back` the changes to asides already there
+ * that the writer's reader wouldn't take, since it has them otherwise now.
+ * Those go apart from the rest when they're refused together, so that
+ * neither holds the other up.
+ */
+async function deliver(changes, base) {
+  const no = await post(changes, base);
+  if (!no) return { sent: changes, back: [] };
+  const again = changes.filter(isAgain);
+  if (!no.refused || !again.length) return { why: no.why, sent: [], back: [] };
+  const rest = changes.filter((c) => !isAgain(c));
+  const still = rest.length ? await post(rest, base) : null;
+  const refused = rest.length ? await post(again, base) : no;
+  return {
+    why: still?.why ?? refused?.why,
+    sent: [...(still ? [] : rest), ...(refused ? [] : again)],
+    back: refused?.refused ? again : [],
+  };
 }
 
 // A live page's sending: what's not sent yet goes, and the next waits for it.
-let sending = false;
 async function flush() {
-  if (sending || !live || !copy.send) return;
-  sending = true;
+  if (sending.length || !live || !copy.send) return;
+  sending = [null];
   tell();
   let why = null;
+  let undone = null;
   if (earlier) {
-    why = await post(earlier.changes, earlier.base);
-    if (!why) earlier = null;
+    const { why: no, sent, back } = await deliver(earlier.changes, earlier.base);
+    const left = earlier.changes.filter((c) => !sent.includes(c) && !back.includes(c));
+    if (back.length) undone = no;
+    else why = no ?? null;
+    earlier = left.length ? { ...earlier, changes: left } : null;
   }
-  const unsent = state.changes.filter((c) => !c.sent);
-  if (!why && unsent.length) {
-    why = await post(unsent, live.base);
-    if (!why) for (const c of unsent) c.sent = true;
+  // Until there's none, as one may be written while another's sent.
+  for (let unsent; !why && (unsent = state.changes.filter((c) => !c.sent)).length;) {
+    sending = unsent;
+    const { why: no, sent, back } = await deliver(unsent, live.base);
+    // Taken out, and the reader has it: there's nothing more of it to keep.
+    state.changes = state.changes.filter((c) => !(sent.includes(c) && c.kind === 'aside-delete' && c.line == null));
+    for (const c of sent) {
+      c.sent = true;
+      delete c.before;
+    }
+    if (back.length) {
+      // As the reader has them: as they were last sent, or as the copy came.
+      state.changes = state.changes.flatMap((c) => (!back.includes(c) ? [c] : c.before ? [{ ...c.before, sent: true }] : []));
+      undone = no;
+      setTimeout(draw);
+    }
+    if (no && unsent.some((c) => !c.sent && !back.includes(c))) why = no;
   }
-  sending = false;
+  sending = [];
   keep();
-  say(why ? `${why}: what’s not sent yet is kept here, and goes with what you do next, or by Send again.` : '');
+  if (why) say(`${why}: what’s not sent yet is kept here, and goes with what you do next, or by Send again.`);
+  else say(undone ? `${undone}: your change to an aside is undone. Load the page again to see it as it is now.` : '');
 }
 
 send.addEventListener('click', async () => {
@@ -553,7 +662,7 @@ send.addEventListener('click', async () => {
   if (copy.send) {
     send.disabled = true;
     say(`Sending ${told(changes)} back…`);
-    why = await post(changes);
+    why = (await post(changes))?.why ?? '';
     if (!why) {
       sent();
       say(`Sent ${told(changes)} back to the writer’s reader.`);
@@ -598,7 +707,7 @@ let started = false;
 function start() {
   if (started || back || state.sentAt || !who() || live?.closed) return;
   started = true;
-  if (modes.commenting) window.Asides.setUp({ sink, me: who().name });
+  if (modes.commenting) window.Asides.setUp({ sink, own: { read: readOwn, change, remove }, me: () => who()?.name ?? '' });
   draw();
 }
 

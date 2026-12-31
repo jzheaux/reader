@@ -337,6 +337,8 @@ const CSS = [
 
 export default {
   name: 'tabs',
+  // Versions of a fence are framed by the group they're in with its output.
+  requires: ['highlight'],
   plugin: tabs,
   css: CSS,
   // Picks a version across the page, and remembers it.

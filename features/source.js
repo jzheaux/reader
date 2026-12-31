@@ -354,11 +354,21 @@ export const SHARED_ENV = [
  *   page could change it (a step's box, whose badge says whether it's done).
  * - `byline`: the block says who said the one before it, and goes with it
  *   (a quote's attribution); a note beside them is level with the words.
+ * - `apart`: the token is a control of its own, with a name of its own (a
+ *   field on a line of an item), so it isn't among the words that name what
+ *   it's under (features/words.js).
+ * - `around`: the token goes round a line's words, to name something by
+ *   them (features/words.js), and isn't one of them: each line of the words
+ *   in it is still marked as a line of its own (`lineSpans`, src/render.js).
  * - `noteAttrs`: the attributes a note in the margin beside the block
  *   carries (` data-in-tab="2"`, for a block in a tab, to show with it).
  */
 
-/** `s` with any placeholders taken out, for the words alone. */
+/**
+ * `s` with any placeholders taken out, for the words alone. For a heading's
+ * `content`, the text as it was before the features made their tokens of
+ * it: whatever order they come in, the placeholders stay in it.
+ */
 export const unplaced = (s) => s.replace(/[\uE000-\uF8FF]\d*[\uE000-\uF8FF]?/g, '');
 
 /** The placeholder for item `k`, between `open` and `close`. */
@@ -506,7 +516,9 @@ export function sections(state) {
  * The multipliers of a parse's sections (features/count), `of` being
  * `sections(state).of`: `bySection` holds each section's first, in document
  * order, and `nearest(section)` is the nearest section around `section`,
- * itself first, that has one (null for none).
+ * itself first, that has one (null for none). In the preview frame, the
+ * element with its id, `data-multiplier`, says the multiple picked, `½×`, in
+ * its `data-now`, or has none at 1×.
  */
 export function multipliers(state, of) {
   const bySection = new Map();

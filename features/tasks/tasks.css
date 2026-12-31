@@ -99,4 +99,4 @@ li.task-done .stage-box > i.on { background: var(--gm-ink-soft); border-color: v
   .task-reset { font-size: 0.9em; padding: var(--gm-space-4) var(--gm-space-5); }
 }
 .task-log::before { content: "+ "; }
-.task-reset:hover, .task-log:hover, .multiply:hover { color: var(--gm-ink); }
+.task-reset:hover, .task-log:hover { color: var(--gm-ink); }

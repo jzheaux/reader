@@ -15,14 +15,20 @@
  * Cutting a nested structure means closing every open container at the cut and
  * reopening it in the next chunk. Reopened lists carry their numbering forward
  * (`start`, and `value` on an item that was mid-flight), and reopened items are
- * marked so the theme can suppress a second bullet.
+ * marked so the theme can suppress a second bullet. A table's pieces are
+ * given the whole table's columns (features/table.js), and a row keeps the
+ * stripe it has in the whole table.
  */
 
 import MarkdownIt from 'markdown-it';
+import { colgroup, layout } from './table.js';
 
 const { Token } = MarkdownIt;
 
 const CONT_CLASS = 'gm-cont';
+const CUT_CLASS = 'gm-cut';
+// A body reopened after an odd number of its rows, whose stripes start on the other foot.
+const ODD_CLASS = 'gm-odd';
 
 /** Container `t` again, to reopen it in the next row: its id stays with the first, as an id is one place. */
 function cloneToken(t) {
@@ -166,6 +172,7 @@ export function splitPairs(tokens, notes) {
 
   const pairs = [];
   const stack = []; // { token, count } for each open container
+  const cutTables = new Map(); // each table that's cut, by its opening token: its pieces' opening tokens
   let chunk = [];
   let pendingNotes = null;
   let nextCut = 0;
@@ -182,6 +189,11 @@ export function splitPairs(tokens, notes) {
       const frame = stack[i];
       const t = cloneToken(frame.token);
       t.attrJoin('class', CONT_CLASS);
+      if (t.type === 'table_open') {
+        if (!cutTables.has(frame.token)) cutTables.set(frame.token, [frame.token]);
+        cutTables.get(frame.token).push(t);
+      }
+      if (t.type === 'tbody_open' && frame.count % 2) t.attrJoin('class', ODD_CLASS);
       const childItemOpen = stack[i + 1] && stack[i + 1].token.type === 'list_item_open';
       if (t.type === 'ordered_list_open') {
         // If we cut in the middle of an item, that item resumes with its own
@@ -212,6 +224,7 @@ export function splitPairs(tokens, notes) {
         const parent = stack[stack.length - 1];
         if (parent) parent.count += 1;
       }
+      if (t.type === 'tr_open') stack[stack.length - 1].count += 1;
       stack.push({ token: t, count: 0 });
     } else if (t.nesting === -1) {
       stack.pop();
@@ -232,5 +245,23 @@ export function splitPairs(tokens, notes) {
   // reopened-then-closed tags, which would print as an empty bullet. Keep only
   // rows that actually carry something: a leaf token with content, or a note.
   const carries = (p) => p.notes.length || p.speaker.some((t) => t.nesting === 0);
-  return pairs.filter(carries);
+  const kept = pairs.filter(carries);
+  if (cutTables.size) sameColumns(tokens, kept, cutTables);
+  return kept;
+}
+
+/** Each piece of a cut table, in `pairs`, marked as one and given the whole table's columns. */
+function sameColumns(tokens, pairs, cutTables) {
+  const columns = new Map(); // each piece's opening token: its table's columns
+  for (const [table, pieces] of cutTables) {
+    const { widths, least } = layout(tokens, tokens.indexOf(table));
+    for (const piece of pieces) {
+      piece.attrJoin('class', CUT_CLASS);
+      piece.attrSet('style', `min-width: ${least}ch`);
+      columns.set(piece, widths);
+    }
+  }
+  for (const pair of pairs) {
+    pair.speaker = pair.speaker.flatMap((t) => (columns.has(t) ? [t, ...colgroup(Token, columns.get(t))] : [t]));
+  }
 }

@@ -21,6 +21,8 @@
  *                         element by its tag, id and classes, where a failing
  *                         assert.equal describes the whole of an element for
  *                         its message and can hang the run on doing so
+ *   names(html, selector) what a screen reader calls each control `selector` finds in `html`,
+ *                         by the ids it's labelled by or its own label (gh-298)
  *   globals(window)       makes the page this test's own, for the app's modules
  */
 import { AssertionError } from 'node:assert';
@@ -49,6 +51,24 @@ export function page(html = '', { url = 'http://localhost:8734/' } = {}) {
   if (/^\s*<!doctype/i.test(html)) window.document.write(html);
   else window.document.body.innerHTML = html;
   return window;
+}
+
+/** An element's own name or, going through it, its words': its label, an image's alt, a blank's value, or what's in it. */
+function said(node, inside = false) {
+  if (node.nodeType === 3) return node.data;
+  if (node.nodeType !== 1) return '';
+  const label = node.getAttribute('aria-label') ?? node.getAttribute('alt');
+  if (label != null && !(inside && node.getAttribute('role') === 'textbox')) return label;
+  return [...node.childNodes].map((n) => said(n, true)).join('');
+}
+
+export function names(html, selector) {
+  const { document } = page(html);
+  return [...document.querySelectorAll(selector)].map((el) => {
+    const by = el.getAttribute('aria-labelledby')?.split(' ');
+    const parts = by ? by.map((id) => said(document.getElementById(id))) : [said(el)];
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  });
 }
 
 export const file = (path, opts) => page(read(path), opts);

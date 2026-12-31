@@ -5,12 +5,13 @@ import { render } from '../../src/render.js';
 import { slides } from '../../src/slides.js';
 import { frame, preview, run, settle, assertElement, assertNotElement } from '../../test/dom.js';
 import { FEATURES } from '../index.js';
+import { names } from '../../test/dom.js';
 
 const card = (body) => body.match(/<span class="video[" ][^]*?<\/span><\/span>|<span class="video[" ][^>]*><button[^]*?<\/button><\/span>/)?.[0];
 
 test('![alt](yt:v/<id>) is a card: the thumbnail, a button to play it named for the alt, and the alt as its caption', () => {
   const { body } = render('![Body scan · 5 minutes](yt:v/FcWl8WgKP8E)\n');
-  assert.equal(card(body), '<span class="video video-alone" data-video="FcWl8WgKP8E" data-title="Body scan · 5 minutes">'
+  assert.equal(card(body), '<span class="video video-alone" role="group" aria-label="Body scan · 5 minutes" data-video="FcWl8WgKP8E" data-title="Body scan · 5 minutes">'
     + '<button type="button" class="video-screen video-play" aria-label="Play Body scan · 5 minutes">'
     + '<img class="video-thumb" src="https://img.youtube.com/vi/FcWl8WgKP8E/hqdefault.jpg" alt=""></button>'
     + '<span class="video-caption">Body scan · 5 minutes</span></span>');
@@ -44,8 +45,9 @@ test('a channel, and a link to a video, are links as they were', () => {
 
 test('as a choice, the box is named for the video and records the choice; the card is its own', () => {
   const { body } = render('- ( ) ![Body Scan · Michelle Motta](yt:v/FcWl8WgKP8E)\n- ( ) ![Morning Stretch · AARP](yt:v/w6iG0mNHK28)\n');
-  assert.match(body, /<input type="radio" class="choice-box" name="choice-1" data-line="0" data-on="- \(x\) !\[Body Scan · Michelle Motta\]\(yt:v\/FcWl8WgKP8E\)"[^>]* aria-label="Body Scan · Michelle Motta">/);
-  assert.match(body, /aria-label="Morning Stretch · AARP"> <span class="video" data-video="w6iG0mNHK28"/);
+  assert.match(body, /<input type="radio" class="choice-box" name="choice-1" data-line="0" data-on="- \(x\) !\[Body Scan · Michelle Motta\]\(yt:v\/FcWl8WgKP8E\)"[^>]* aria-labelledby="words:1">/);
+  assert.equal(names(body, '.choice-box')[0], 'Body Scan · Michelle Motta', 'named once, not by its button and its caption both');
+  assert.match(body, /> <span id="words:\d+"><span class="video" role="group" aria-label="Morning Stretch · AARP" data-video="w6iG0mNHK28"/);
 });
 
 test('it plays on a slide and in a record, which can\'t be worked', () => {

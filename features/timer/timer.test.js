@@ -4,6 +4,7 @@ import { render } from '../../src/render.js';
 import { slides, pages } from '../../src/slides.js';
 import { preview, settle, assertElement } from '../../test/dom.js';
 import { duration } from './index.js';
+import { names } from '../../test/dom.js';
 
 const para = (src, env) => render(src, env).body.match(/<p>([\s\S]*?)<\/p>/)[1];
 
@@ -57,7 +58,7 @@ test('what isn\'t a duration stays as typed, as does one in code or escaped', ()
 });
 
 test('a task\'s box is named with how long its timer runs', () => {
-  assert.match(render('- [ ] Breathe timer:[90s]\n').body, /aria-label="Breathe 1 minute 30 seconds"/);
+  assert.deepEqual(names(render('- [ ] Breathe timer:[90s]\n').body, 'input'), ['Breathe Timer, 1 minute 30 seconds']);
 });
 
 test('it runs on a slide and in a record, where nothing can be worked, but an exported page only says how long', () => {

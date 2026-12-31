@@ -8,7 +8,7 @@ const css = readFileSync(new URL('./cards.css', import.meta.url), 'utf8');
 
 test('a list in cards is drawn by its items, still one list, its radios one choice', () => {
   const html = speaker('::: cards\n- ( ) **A** · Strength training\n- (x) **B** · Running\n:::\n\nafter\n');
-  assert.match(html, /^<div class="cards">\n<ul[^>]*>\n<li class="task"><input type="radio" class="choice-box" name="(choice-\d+)"[^>]*> <strong>A<\/strong> · Strength training<\/li>\n<li class="task"><input type="radio" class="choice-box" name="\1"[^>]* checked> <strong>B<\/strong> · Running<\/li>\n<\/ul>\n<\/div>\n<p>after<\/p>\n$/);
+  assert.match(html, /^<div class="cards">\n<ul[^>]*>\n<li class="task"><input type="radio" class="choice-box" name="(choice-\d+)"[^>]*> <span id="words:1"><strong>A<\/strong> · Strength training<\/span><\/li>\n<li class="task"><input type="radio" class="choice-box" name="\1"[^>]* checked> <span id="words:2"><strong>B<\/strong> · Running<\/span><\/li>\n<\/ul>\n<\/div>\n<p>after<\/p>\n$/);
 });
 
 test('a plain list is cards with nothing to pick, and without a list each block is a card', () => {

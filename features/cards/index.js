@@ -69,7 +69,7 @@ function rule(state, startLine, endLine, silent) {
 
 export default {
   name: 'cards',
-  requires: ['tasks'],
+  requires: ['fields', 'tasks', 'row', 'grid'],
   plugin: cards,
   css: fs.readFileSync(new URL('./cards.css', import.meta.url), 'utf8'),
 };

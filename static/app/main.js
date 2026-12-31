@@ -17,6 +17,7 @@ import { wirePages, paged, turn } from './pages.js';
 import { present, closeDeck, back, next, deckKey, onSpeakerMessage, revealed } from './deck.js';
 import { wireFit } from './fit.js';
 import { wireSync } from './sync.js';
+import { wireShowing } from './showing.js';
 import { printDocument } from './exporting.js';
 import { setUpReviews } from './reviewing.js';
 import { wireLines, copyLines, goToLines } from './lines.js';
@@ -144,6 +145,7 @@ function wire() {
     deck.channel.addEventListener('message', onSpeakerMessage);
   }
   wireSync();
+  wireShowing();
   wireLines();
   wireOutline();
   wireGoTo();

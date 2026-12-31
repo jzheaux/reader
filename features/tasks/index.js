@@ -34,12 +34,12 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeExtract, keepWritten, readLines, placeholder, MARKS, LIST_MARKER, unplaced, splitText, sections, multipliers, escapeHtml, escapeAttr, addClass } from '../source.js';
+import { beforeExtract, keepWritten, readLines, placeholder, MARKS, LIST_MARKER, splitText, sections, multipliers, escapeHtml, escapeAttr, addClass } from '../source.js';
 import { schemeRule } from '../scheme.js';
+import { named } from '../words.js';
 import { workable, shut, inlineBlanks } from '../blank.js';
 
 const TASK = new RegExp(`^([ \\t]*(?:>[ \\t]*|~(?![^\\s~])[ \\t]*|~[^\\s~]+[ \\t]+)*${LIST_MARKER}[ \\t]+)(?:((?:\\[[ xX]\\]){1,9})|\\(([ xX])\\))(?=[ \\t]|$)`);
-const NAMED = new Set(['date', 'field_inline', 'count', 'ingredient_key', 'ingredient_use', 'pitch', 'timer', 'scheme_shown']);
 const HEADING = /^( {0,3}#{1,6}[ \t]+)\[([ xX])\](?=[ \t]|$)/;
 const [OPEN, CLOSE] = MARKS.tasks;
 // The boxes found, by placeholder, kept on `env` under a key no other feature can name, so that
@@ -123,7 +123,7 @@ export function tasks(md) {
         if (box.staged && !heading) addClass(t, box.checked ? 'staged task-done' : 'staged');
         first.content = first.content.slice(m[0].length);
         const input = new state.Token('task_box', 'input', 0);
-        input.meta = { ...box, group: lists.at(-1), name: nameOf(inline.children), heading };
+        input.meta = { ...box, group: lists.at(-1), heading };
         // A box is a thing to be done; a choice isn't (see source.js's tags).
         if (!box.radio) input.meta.done = box.checked;
         // A choice whose words have a blank in them is picked once it's written in.
@@ -198,10 +198,10 @@ export function tasks(md) {
   md.renderer.rules.task_box = (tokens, i, options, env) => {
     if (tokens[i].meta.heading) return doneButton(tokens[i].meta, env);
     if (tokens[i].meta.staged) return stageBox({ ...tokens[i].meta, stages: stagesOf(env), pictured: !workable(env) });
-    const { line, radio, checked, on, off, group, name, notExported } = tokens[i].meta;
+    const { line, radio, checked, on, off, group, words, notExported } = tokens[i].meta;
     // A box another feature shows in its own way (see source.js's tags).
     if (notExported && env.drawing?.for === 'export') return '';
-    const lines = ` data-on="${escapeAttr(on)}" data-off="${escapeAttr(off)}"${name ? ` aria-label="${escapeAttr(name)}"` : ''}${checked ? ' checked' : ''}${shut(env)}`;
+    const lines = ` data-on="${escapeAttr(on)}" data-off="${escapeAttr(off)}"${words ? ` aria-labelledby="${words}"` : ''}${checked ? ' checked' : ''}${shut(env)}`;
     return radio
       ? `<input type="radio" class="choice-box" name="choice-${group}" data-line="${line}"${lines}> `
       : `<input type="checkbox" class="task-box" data-line="${line}" data-done="${checked}"${lines}> `;
@@ -214,12 +214,13 @@ export function tasks(md) {
  * by its parts all being done (`data-full`). Done by its parts, pressing it
  * changes nothing, so it says so (`aria-disabled`); to undo that, a part is
  * undone. Its words are its style's, so the heading's own text is its title
- * alone, for whatever reads it (the outline, a page's name in Work).
+ * alone, for whatever reads it (the outline, a page's name in Work). It's
+ * named "Done" and then the title, `words` its id.
  */
-function doneButton({ line, on, off, checked, done = checked, full = false, name }, env) {
-  const label = name ? `Done: ${name}` : 'Done';
+function doneButton({ line, on, off, checked, done = checked, full = false, words }, env) {
+  const label = `aria-label="Done"${words ? ` id="done:${words}" aria-labelledby="done:${words} ${words}"` : ''}`;
   return `<button type="button" class="section-done" data-line="${line}" data-done="${done}" data-own="${checked}" data-full="${full}"`
-    + ` data-on="${escapeAttr(on)}" data-off="${escapeAttr(off)}" aria-label="${escapeAttr(label)}" aria-pressed="${done}"`
+    + ` data-on="${escapeAttr(on)}" data-off="${escapeAttr(off)}" ${label} aria-pressed="${done}"`
     + `${full ? ' aria-disabled="true"' : ''}${shut(env)}></button>`;
 }
 
@@ -269,6 +270,7 @@ function sectionsDone(md) {
       // The heading is named by its title alone, not with its button's
       // "Done: <title>" after it, which says its title again.
       open.attrSet('id', `section-${box.meta.line}`);
+      box.meta.words = `section-${box.meta.line}`;
       heading.attrSet('aria-labelledby', `section-${box.meta.line}`);
       inline.children = [open, ...title, new state.Token('task_title_close', 'span', -1), box];
     }
@@ -306,39 +308,46 @@ function stagesOf(env) {
  * A box with stages, drawn as a pip for each, those reached filled; its
  * stage named when the front matter names it. Where it can't be filled
  * (`pictured`), as on a slide or an exported page, only a picture of one.
+ * It's named by its words, `words` their id, and then how far it's got.
  */
-function stageBox({ line, stage, lines, stages, name, pictured }) {
+function stageBox({ line, stage, lines, stages, words, pictured }) {
   const n = lines.length - 1;
   const called = (k) => stages?.[k - 1] ?? `${k} of ${n}`;
   const now = stage ? called(stage) : 'not started';
-  const label = `${name ? `${name}: ` : ''}${now}${stages?.[stage - 1] ? ` (${stage} of ${n})` : ''}`;
+  const far = escapeAttr(`${now}${stages?.[stage - 1] ? ` (${stage} of ${n})` : ''}`);
+  const label = `aria-label="${far}"${words ? ` id="stage:${words}" aria-labelledby="${words} stage:${words}"` : ''}`;
   const next = stage < n ? `; next, ${called(stage + 1)}` : '';
   const pips = lines.slice(1).map((_, k) => `<i${k < stage ? ' class="on"' : ''}></i>`).join('');
   const shown = stages?.[stage - 1] && stage < n ? ` <span class="stage-name">${escapeHtml(stages[stage - 1])}</span>` : '';
   // Where it can't be filled, it only says how far it's got.
-  if (pictured) return `<span class="stage-box" role="img" aria-label="${escapeAttr(label)}" title="${escapeAttr(now)}" data-done="${stage === n}">${pips}</span>${shown} `;
+  if (pictured) return `<span class="stage-box" role="img" ${label} title="${escapeAttr(now)}" data-done="${stage === n}">${pips}</span>${shown} `;
   return `<button type="button" class="stage-box" role="checkbox" aria-checked="${stage === n ? 'true' : stage ? 'mixed' : 'false'}"`
-    + ` aria-label="${escapeAttr(label)}" title="${escapeAttr(`${now}${next}`)}" data-line="${line}" data-stage="${stage}" data-done="${stage === n}"`
+    + ` ${label} title="${escapeAttr(`${now}${next}`)}" data-line="${line}" data-stage="${stage}" data-done="${stage === n}"`
     + ` data-lines="${escapeAttr(JSON.stringify(lines))}">${pips}</button>${shown} `;
 }
 
 /**
- * What a box is for, as a screen reader says it: the words beside it. A
- * label around them would make every link among them tick the box too.
+ * Names each box by the words beside it, as they're drawn (features/words.js):
+ * a heading's in the margin too, whose title isn't set apart (sectionsDone).
  */
-function nameOf(children) {
-  // Words other features set apart (a count, an ingredient, a note, a timer)
-  // carry theirs too, and a date the words it's read as.
-  // A line break between them is a space, so two lines don't run together.
-  const words = children.filter((t) => t.type === 'text' || t.type === 'code_inline' || t.type === 'softbreak' || t.type === 'hardbreak' || NAMED.has(t.type))
-    .map((t) => (t.type.endsWith('break') ? ' ' : t.content));
-  return unplaced(words.join('')).replace(/\s+/g, ' ').trim();
+function boxNames(md) {
+  md.core.ruler.push('task_names', (state) => {
+    if (!state.env[BOXES]) return;
+    for (const inline of state.tokens) {
+      const [box, ...rest] = inline.children ?? [];
+      if (box?.type !== 'task_box') continue;
+      const words = named(state, rest);
+      if (!words) continue;
+      box.meta.words = words.id;
+      inline.children = [box, ...words.tokens];
+    }
+  });
 }
 
 export default {
   name: 'tasks',
-  // A box is named by the words beside it, a date's among them.
-  requires: ['date'],
+  // A field's own boxes aren't tasks, nor is a press on a field one on the task it's in.
+  requires: ['fields'],
   plugin: tasks,
   clears: cleared,
   css: fs.readFileSync(new URL('./tasks.css', import.meta.url), 'utf8'),
@@ -346,6 +355,7 @@ export default {
   preview: fileURLToPath(new URL('./preview.js', import.meta.url)),
   // Reads the file as written, before the features that don't.
   raw: true,
-  // Says which sections are done once the rest have said what's done in them.
-  late: sectionsDone,
+  // Says which sections are done once the rest have said what's done in
+  // them, and names each box by what they've drawn beside it.
+  late: (md) => md.use(sectionsDone).use(boxNames),
 };

@@ -497,6 +497,11 @@ hr { border: none; border-top: 0.75px solid var(--gm-rule); margin: var(--gm-spa
 
 table { border-collapse: collapse; font-size: 0.9em; }
 th, td { border: 0.75px solid var(--gm-rule); padding: var(--gm-space-2) var(--gm-space-4); text-align: left; }
+/* A table an aside cuts: every piece the width of the column, and its columns
+   the whole table's (features/table.js), so the pieces line up as one (gh-321).
+   Their widths are worked out from the speaker's column, `100cqi`. */
+.gm-speaker:has(table.gm-cut) { container-type: inline-size; }
+table.gm-cut { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
 
 /* ---------- print -------------------------------------------------------- */
 
