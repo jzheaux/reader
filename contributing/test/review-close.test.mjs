@@ -103,6 +103,25 @@ test('a closed review is ready: it writes the PR\'s body and prints the outward 
   assert.deepEqual([...new Set(calls)].sort(), ['issue view', 'pr list', 'repo view'], 'gh only read');
 });
 
+test('the PR says what the review cost only when every model used has a price', (t) => {
+  const r = ready(t);
+  const projects = scratch(t);
+  // Claude Code's log of one call in this checkout, in the review's span, by `model`.
+  const used = (model) => {
+    const call = { timestamp: new Date().toISOString(), requestId: 'r1', message: { id: 'm1', model, usage: { input_tokens: 0, output_tokens: 1e6, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } };
+    tree(path.join(projects, r.work.replace(/[^A-Za-z0-9]/g, '-')), { 'a.jsonl': JSON.stringify(call) });
+    const { status, out } = close({ ...r, env: { ...r.env, READER_CHECKOUT: r.work, READER_CLAUDE_PROJECTS: projects } });
+    assert.equal(status, 0, out);
+    return { out, body: read(r.day, 'pr.md') };
+  };
+  const priced = used('claude-opus-5-5');
+  assert.match(priced.body, /^Cost, from Claude Code's logs at the API's list price: about \$20: 1 call of mine/m);
+  assert.doesNotMatch(priced.out, /says no cost/);
+  const not = used('some-other-model');
+  assert.doesNotMatch(not.body, /Cost/);
+  assert.match(not.out, /^note: the PR says no cost, as 1 call was of a model with no price in contributing\/lib\/cost\.mjs$/m);
+});
+
 test('with its PR already open, it says to update the body in place of opening another', (t) => {
   const r = ready(t, { gh: { prs: [{ number: 300, title: 'Batch 2026.11.22', head: 'review/2026.11.22', url: 'https://github.com/acme/reader/pull/300' }] } });
   const { status, out } = close(r);

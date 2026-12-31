@@ -121,6 +121,14 @@ A preview frame is another origin than the app's, but its `<base>` is the app's 
 
 PDF.js is vendored in `static/vendor/`, Mermaid in `features/mermaid/vendor/`, and the sites' marks in `features/social/icons/`; their versions and licenses are noted there.
 
+## How a new control looks
+
+A new control starts as an icon or a small, styled mark, with its name in its `aria-label` and in a tooltip.
+Words need a reason, such as a choice where a wrong guess loses something, and the reason goes with the change.
+
+Before drawing one, find the control reader already has that's most like it, and match its size, shape and color.
+Show the two side by side, zoomed in, in the review or the PR.
+
 ## Screenshots for a review
 
 `npm run shots` takes screenshots of a page as reader shows it, in Chromium, Firefox and WebKit, at a desktop width and a phone size with touch, in light, dark, more contrast and forced colours.
