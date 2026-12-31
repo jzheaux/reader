@@ -73,6 +73,10 @@ Pages to make your own: each one to download into reader, and copy.
   of slides
 - [Export and print](exporting.md): one HTML file, paper, and keeping both
   in step on GitHub
+- Review: [a copy to send](exporting.md#a-review-copy) that takes someone's
+  asides and answers, or [a live page](exporting.md#a-live-review-page) they
+  open by a link, [importing](exporting.md#importing-several-at-once) what comes
+  back, and [merging](files.md#versions) a branch into its document
 - [Light and dark](look.md): the theme, more contrast, and the system's
   own colours
 - [Keys](keys.md)

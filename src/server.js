@@ -602,7 +602,7 @@ export function createServer({ root, allowHosts = [], liveUrl = null, now = Date
    * Refused: anything from an address that has sent too many bad tokens, or
    * too many sends to one link, 429 (src/limits.js); a body over SEND_BODY, 413; not
    * text/plain, 415; a token that isn't the copy's, or a copy closed, 403;
-   * and a review `importReview` refuses, 422.
+   * and a review `importCopy` refuses, 422.
    */
   async function takeChanges(req, res, id) {
     res.setHeader('Access-Control-Allow-Origin', '*');

@@ -93,7 +93,7 @@ A copy exported with reader on this machine alone sends nothing anywhere: it sav
 If the page can't reach your reader from where the reviewer is, or your reader doesn't take the review, it saves the new copy instead and says which it did.
 A browser may ask the reviewer first whether the page may reach a device on their network.
 
-The row of a branch a review came back to says **review in** until you open it.
+The row of a branch a review came back to has a dot at the end of its name until you open it.
 
 Each copy carries a key of its own, which works once, and until the copy's closed or its branch merged.
 The copy can reach that one address and nothing else, and your reader takes only a review from it: of a copy still open, with that copy's key, and of so many asides.
@@ -167,8 +167,10 @@ On paper, every tab of a `tabs` block shows, one after another.
 
 ## From the command line
 
-`reader export` does the same from the command line, saving each document
-beside itself as `<name>.html`, or to `--out` when there's one:
+`reader export` saves each document as [one HTML file](#one-html-file) from the
+command line, beside itself as `<name>.html`, or to `--out` when there's one.
+A branch for a reviewer is saved as a page to read too; its review copy is
+made by the export icon on its row.
 
 ```console
 $ reader export presentation.md
