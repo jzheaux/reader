@@ -122,7 +122,7 @@ $ reader ~/stories --live-port 8736 --live-url https://my-mac.tail1234.ts.net
 `--live-url` is the address others reach the port at, which reader can't work out for itself, for the links it makes: what **Copy link** copies, and where a review copy sends its review.
 It lets no one in.
 `--live-port` holds reader to that port, so that another reader running doesn't move it to the next one free.
-`tailscale funnel reset` takes the port off the web again.
+`tailscale funnel --https=443 off` takes the port off the web again.
 
 A proxy of your own works the same way: pass `https://review.example.com` on to `127.0.0.1:8736`, and give reader `--live-url https://review.example.com`.
 Have it add the address each request came from to `X-Forwarded-For`, as most do and Tailscale does, so that reader can refuse someone guessing at keys without refusing everyone.
