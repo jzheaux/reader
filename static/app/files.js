@@ -7,7 +7,7 @@
 
 import { el, state, remembered, remember, isSource, lockEditor } from './state.js';
 import { api, exportUrl, contentUrl } from './api.js';
-import { saveFirst, setConflict } from './saving.js';
+import { loadText, saveFirst, setConflict } from './saving.js';
 import { exportDocument } from './exporting.js';
 import { showPdf } from './pdf.js';
 import { renderNow, showPreview, showEmpty } from './render.js';
@@ -643,10 +643,8 @@ export async function open(p) {
     }
     if (seq !== state.openSeq) return;
     state.current = { path: p, type, readOnly: isSource(p) };
-    state.saved = file.text;
-    state.mtime = file.mtime;
+    loadText(file);
     state.worked = false;
-    el.editor.value = file.text;
     el.editor.disabled = false;
     lockEditor();
     el.editor.scrollTop = 0;

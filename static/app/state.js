@@ -41,7 +41,8 @@ export const state = {
   todayShown: false,    // or, over those, the files dated today, wherever they are
   outline: false,       // or, below either, the open file's outline
   current: null,        // { path, type }
-  saved: '',            // text as last written to / read from disk
+  saved: '',            // last saved text as the editor holds it, with LF
+  eol: '\n',            // line ending to write back to disk
   mtime: null,          // disk mtime that `saved` corresponds to
   conflict: false,
   worked: false,        // the unsaved edits include some the page's inputs made
