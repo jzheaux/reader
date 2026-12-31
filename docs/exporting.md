@@ -53,7 +53,7 @@ A deck can't be sent for review yet.
 
 When you're done with the branch, **Merge** on its row (beside the star) writes it as the main version, without its `::: unmerged` blocks, `branch-of` or `mode`, and moves the branch to the trash.
 If the main version has changed since you branched, the two are merged line by line, as git merges: changes to different lines are both kept.
-If you both changed the same lines, it's refused, naming them, and the branch stays.
+If you both changed the same lines, it's refused, naming them, and the branch stays: make them the same in both, then merge again.
 
 ### What it's about, beside it
 

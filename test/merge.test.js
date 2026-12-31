@@ -81,8 +81,12 @@ test('a branch that changed the same line as its main version since is not merge
   const { content, file, edit } = folder('story.draft.md');
   edit('story.md', 'The end.', 'The end, at last.');
   edit('story.draft.md', 'The end.', 'The end, for now.');
-  assert.throws(() => mergeInto(content, 'story.draft.md'), /story\.md and story\.draft\.md both changed line 11 of story\.md, so they can't be merged yet/);
+  assert.throws(() => mergeInto(content, 'story.draft.md'), /story\.md and story\.draft\.md both changed line 11 of story\.md, so they can't be merged: make what's there the same in both, then merge again/);
   assert.ok(fs.existsSync(file('story.draft.md')));
+  edit('story.draft.md', 'The end, for now.', 'The end, at last.');
+  edit('story.draft.md', 'a lazy one.', 'a slow one.');
+  mergeInto(content, 'story.draft.md');
+  assert.match(fs.readFileSync(file('story.md'), 'utf8'), /a slow one\.[\s\S]*The end, at last\./, 'as it says');
 });
 
 test('a branch of a branch merges into it, which keeps what is its own: its keys, its unmerged block, and what it is a branch of', () => {

@@ -82,7 +82,7 @@ export function mergeInto(content, rel) {
       // Where they are in the main version as it's written.
       const at = [-1, ...matched(split(ours), split(now.text))];
       const where = both.conflicts.map(({ ours: [start, end] }) => lines(end > start ? [at[start + 1], at[end] + 1] : [at[start] + 1, at[start] + 1])).join(', ');
-      throw new ConflictError(`${main} and ${rel} both changed ${where} of ${main}, so they can't be merged yet: choosing between them is for later`, now.mtime);
+      throw new ConflictError(`${main} and ${rel} both changed ${where} of ${main}, so they can't be merged: make what's there the same in both, then merge again`, now.mtime);
     }
     out = both.text;
   }
