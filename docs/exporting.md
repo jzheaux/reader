@@ -96,7 +96,8 @@ A browser may ask the reviewer first whether the page may reach a device on thei
 The row of a branch a review came back to says **review in** until you open it.
 
 Each copy carries a key of its own, which works once, and until the copy's closed or its branch merged.
-The copy can reach that one address and nothing else, and your reader takes only a review from it: of a copy still open, with that copy's key, of so many asides, and only so many times in ten minutes.
+The copy can reach that one address and nothing else, and your reader takes only a review from it: of a copy still open, with that copy's key, and of so many asides.
+Whoever sends it ten wrong keys in ten minutes is refused for the next ten, by the address they're at.
 
 ## A live review page
 
@@ -120,6 +121,7 @@ Each aside they write, and each box they tick or field they fill in, goes into t
 A page shared by several reviewers is worked on together: the last to answer a line has it.
 An aside of theirs they change or delete is changed or deleted in the branch as soon, unless you've changed it since, or replied to one they delete: then the page says so, and puts it back.
 One that can't be sent is kept in their browser, says so, and goes with their next, by **Send again**, or when they open the page again.
+A page takes 120 sends a minute from everyone on it together, enough for ten people each ticking a box every five seconds; past that, one waits as one that can't be sent does.
 A branch with an `open-until:` that has passed is shown as a record, with nothing more to write.
 
 The page is gone, its address answering as one that never was, once `live-until` has passed, or the branch is merged or moved to the trash, or isn't in a review mode.

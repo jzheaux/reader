@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createServer, listenFrames, reviewHostsOf } from '../src/server.js';
+import { senderOf } from '../src/limits.js';
 import { page, settle } from './dom.js';
 
 const STORY = '---\nreviewer m: Maria\nmode: commenting\n---\n\nHello.\n\nGoodbye.\n';
@@ -59,13 +60,13 @@ async function issue(port, host = '127.0.0.1') {
 
 const aside = (id, text = 'Hi back.', line = 5) => ({ kind: 'aside', id, line, lineText: 'Hello.', alias: 'm', topics: [], text });
 
-/** A review POSTed to the endpoint, as the copy's page sends it: text/plain, from a page opened from a file. */
-function sendBack(port, review, { host = REVIEWER, type = 'text/plain;charset=UTF-8', body } = {}) {
+/** A review POSTed to the endpoint, as the copy's page sends it: text/plain, from a page opened from a file; `from`, the address a proxy here passes on. */
+function sendBack(port, review, { host = REVIEWER, type = 'text/plain;charset=UTF-8', body, from } = {}) {
   return request(port, {
     host,
     method: 'POST',
     url: '/api/send-back',
-    headers: { 'Content-Type': type, Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' },
+    headers: { 'Content-Type': type, Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty', ...(from && { 'X-Forwarded-For': from }) },
     body: body ?? JSON.stringify(review),
   });
 }
@@ -217,7 +218,7 @@ test('the endpoint takes a review of a copy still open with that copy\'s token, 
   await refusedWith({ copy: other.copy, token: other.send.token, changes: [aside('b1')] }, 403, /closed this copy/);
 });
 
-test('the endpoint refuses an oversized body, too many changes, another content type or method, and too many sends', async () => {
+test('the endpoint refuses an oversized body, too many changes, and another content type or method', async () => {
   const { port } = await serve({ reviewHosts: [REVIEWER] });
   const { copy } = await issue(port);
   const { token } = copy.send;
@@ -229,28 +230,78 @@ test('the endpoint refuses an oversized body, too many changes, another content 
   assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [] }, { type: 'application/json' })).status, 415);
   assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [] }, { type: 'application/x-www-form-urlencoded' })).status, 415);
   assert.equal((await request(port, { host: REVIEWER, url: '/api/send-back' })).status, 405);
-
-  // So many a token at a time: ten in ten minutes, the one refused above among them.
-  assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [aside('a1')] })).status, 200);
-  for (let i = 0; i < 8; i++) assert.equal((await sendBack(port, { copy: copy.copy, token, changes: [aside('a1')] })).status, 422, 'once only');
-  const limited = await sendBack(port, { copy: copy.copy, token, changes: [aside('a1')] });
-  assert.equal(limited.status, 429);
-  assert.ok(Number(limited.headers['retry-after']) > 0);
-  assert.equal(limited.headers['access-control-allow-origin'], '*');
-  // Another copy's token isn't held up by it: one exported since, with Maria's first aside in it.
-  const other = (await issue(port)).copy;
-  assert.equal((await sendBack(port, { copy: other.copy, token: other.send.token, changes: [aside('b1', 'Bye.', 8)] })).status, 200);
 });
 
-test('the endpoint refuses too many sends from one address, whatever their tokens', async () => {
+test('a link takes 120 sends in a minute, whoever they come from, then no more until the minute has passed, and no other link is slowed (gh-375)', async () => {
+  let clock = Date.parse('2026-11-23T12:00:00');
+  const { port } = await serve({ reviewHosts: [REVIEWER], now: () => clock });
+  const { copy } = await issue(port);
+  const { copy: other } = await issue(port);
+  const send = (c, i = 0) => sendBack(port, { copy: c.copy, token: c.send.token, changes: [] }, { from: `100.64.0.${(i % 10) + 1}` });
+  // Ten reviewers, each sending every five seconds; no change in one is refused, 422, but it's the token that lets it in.
+  for (let i = 0; i < 120; i++) {
+    clock += i % 10 ? 0 : 5000;
+    assert.equal((await send(copy, i)).status, 422, `send ${i + 1}`);
+  }
+  // Every one of them in the minute just gone.
+  const limited = await send(copy);
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers['retry-after'], '5', 'until the first of them is a minute old');
+  assert.equal(limited.headers['access-control-allow-origin'], '*');
+  assert.equal((await send(other)).status, 422, 'another link takes its own');
+  clock += 5000;
+  assert.equal((await send(copy)).status, 422, 'and it takes more once the first are a minute old');
+});
+
+test('ten bad tokens in ten minutes from one address, and it\'s refused whatever it sends for ten minutes, and no other is (gh-375)', async () => {
+  let clock = Date.parse('2026-11-23T12:00:00');
+  const { port } = await serve({ reviewHosts: [REVIEWER], now: () => clock });
+  const { copy } = await issue(port);
+  const { copy: closed } = await issue(port);
+  await request(port, { method: 'POST', url: '/api/review-copy/close', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ copy: closed.copy }) });
+  const guess = (from) => sendBack(port, { copy: copy.copy, token: 'x'.repeat(43), changes: [] }, { from });
+  const good = (from, c = copy) => sendBack(port, { copy: c.copy, token: c.send.token, changes: [] }, { from });
+  const GUESSER = '100.64.0.1';
+  // Refused for another reason than its token, it isn't counted.
+  for (let i = 0; i < 12; i++) assert.equal((await good(GUESSER, closed)).status, 403);
+  // Nor are bad ones more than ten minutes apart.
+  for (let i = 0; i < 9; i++) assert.equal((await guess(GUESSER)).status, 403);
+  clock += 10 * 60 * 1000;
+  for (let i = 0; i < 9; i++) assert.equal((await guess(GUESSER)).status, 403);
+  assert.equal((await good(GUESSER)).status, 422, 'nine, and still let in');
+  assert.equal((await guess(GUESSER)).status, 403);
+  // The tenth: now even the right one, from there, though the sender says it came from elsewhere first.
+  const out = await good(GUESSER);
+  assert.equal(out.status, 429);
+  assert.equal(out.headers['retry-after'], '600');
+  assert.equal((await good(`192.0.2.7, ${GUESSER}`)).status, 429);
+  assert.equal((await good('100.64.0.2')).status, 422, 'another address isn\'t');
+  clock += 10 * 60 * 1000 - 1;
+  assert.equal((await good(GUESSER)).status, 429);
+  clock += 1;
+  assert.equal((await good(GUESSER)).status, 422);
+});
+
+test('through a proxy here that passes on no address, no one is refused for another\'s bad tokens (gh-375)', async () => {
   const { port } = await serve({ reviewHosts: [REVIEWER] });
   const { copy } = await issue(port);
-  for (let i = 0; i < 30; i++) {
-    const res = await sendBack(port, { copy: copy.copy, token: `${'x'.repeat(42)}${i % 10}`, changes: [] });
-    assert.equal(res.status, 403);
+  for (let i = 0; i < 30; i++) assert.equal((await sendBack(port, { copy: copy.copy, token: 'x'.repeat(43), changes: [] })).status, 403);
+  assert.equal((await sendBack(port, { copy: copy.copy, token: copy.send.token, changes: [] })).status, 422);
+});
+
+test('who sent a request is the address it came from, or, from this machine, the last a proxy here passed on (gh-375)', () => {
+  const from = (remoteAddress, passed, localAddress = '127.0.0.1') => senderOf({ socket: { remoteAddress, localAddress }, headers: passed === undefined ? {} : { 'x-forwarded-for': passed } });
+  assert.equal(from('192.168.1.5'), '192.168.1.5');
+  assert.equal(from('192.168.1.5', '10.0.0.1'), '192.168.1.5', 'not what it says of itself');
+  assert.equal(from('::ffff:192.168.1.5'), '192.168.1.5');
+  for (const here of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+    assert.equal(from(here), null, here);
+    assert.equal(from(here, '10.0.0.1, 100.64.0.1'), '100.64.0.1', here);
   }
-  // Now even the right one, from there.
-  assert.equal((await sendBack(port, { copy: copy.copy, token: copy.send.token, changes: [aside('a1')] })).status, 429);
+  assert.equal(from('192.168.1.2', '100.64.0.1', '192.168.1.2'), '100.64.0.1', 'this machine by its network address');
+  assert.equal(from('127.0.0.1', '203.0.113.9:51234'), '203.0.113.9');
+  assert.equal(from('127.0.0.1', '[2001:DB8::1]:443'), '2001:db8::1');
+  for (const none of ['', 'unknown', '100.64.0.1, 127.0.0.1', '100.64.0.1,']) assert.equal(from('127.0.0.1', none), null, none);
 });
 
 test('CORS is open for the endpoint only, a reviewer\'s name reaches only it, and the app\'s own names reach all as before', async () => {

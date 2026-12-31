@@ -54,7 +54,8 @@
  * file sends `Origin: null`), and as text/plain, a simple request, with no
  * preflight; the copy's token is what lets a review in, never the origin. It
  * takes a review of a copy still open with that copy's token and nothing
- * else, a small body, and so many sends a token, and an address, at a time.
+ * else, a small body, and so many sends a link at a time; an address that
+ * sends bad tokens is refused for a while (src/limits.js, gh-375).
  *
  * Nor another site's page: a request it makes says so (Sec-Fetch-Site), and
  * one for the API or a file of the user's is refused, but for a link followed
@@ -110,6 +111,7 @@ import { FEATURES } from '../features/index.js';
 import { writer as askWriter } from './writer.js';
 import { READ } from '../static/app/address.js';
 import { allowed, asking } from './rules.js';
+import { BAD_TOKENS, LINK_SENDS, limiter, lockout, senderOf } from './limits.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // What a path starts with to be in reader's own folder, in dev mode (gh-263).
@@ -121,15 +123,13 @@ const STATIC_REAL = fs.realpathSync.native(STATIC_DIR);
 
 const MAX_BODY = 20 * 1024 * 1024;
 
-// The review endpoint (#69): where, how big a review may be, and how many
-// may be sent in a while, by one token and from one address (every request
-// there, refused or not).
+// The review endpoint (#69): where, and how big a review may be. How many
+// may be sent is src/limits.js's.
 const SEND_BACK = '/api/send-back';
 // Where a live review page is served, `/r/<id>` (src/review.js).
 const LIVE = '/r/';
 const LIVE_ID = /^\/r\/([A-Za-z0-9_-]{16,64})$/;
 const SEND_BODY = 1024 * 1024;
-const SEND_LIMITS = { token: { max: 10, per: 10 * 60 * 1000 }, address: { max: 30, per: 10 * 60 * 1000 } };
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -313,7 +313,8 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
   // The names a reviewer reaches the review endpoint by, and nothing else.
   const reviewing = reviewHostsOf(reviewHosts, hosts);
   const reviewOnly = new Set(reviewing.map((r) => r.name));
-  const sends = { token: limiter(SEND_LIMITS.token), address: limiter(SEND_LIMITS.address) };
+  const sends = limiter(LINK_SENDS, now);
+  const badTokens = lockout(BAD_TOKENS, now);
 
   const listener = (handler) => http.createServer(async (req, res) => {
     // For this origin only, unless what's sent is for the preview (`open`).
@@ -592,16 +593,17 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
    * text/plain, `{ copy, token, changes }`, from anywhere that can reach it.
    * Its answers may be read by any origin, as nothing but the token lets a
    * review in, and nothing in an answer is worth more than the review sent.
-   * Refused: too many sends from an address (every request there counts,
-   * refused or not) or with a token, 429; a body over SEND_BODY, 413; not
+   * Refused: anything from an address that has sent too many bad tokens, or
+   * too many sends to one link, 429 (src/limits.js); a body over SEND_BODY, 413; not
    * text/plain, 415; a token that isn't the copy's, or a copy closed, 403;
    * and a review `importReview` refuses, 422.
    */
   async function sendBack(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     open(res);
-    const wait = sends.address(req.socket.remoteAddress ?? '');
-    if (wait) return tooMany(res, wait);
+    const sender = senderOf(req);
+    const out = badTokens.left(sender);
+    if (out) return tooMany(res, out);
     // Not asked for, as a simple request has none; answered for a browser
     // that asks anyway, as for a device on the reviewer's own network.
     if (req.method === 'OPTIONS') {
@@ -617,8 +619,12 @@ export function createServer({ root, allowHosts = [], reviewHosts = [], now = Da
     if (typeof body.copy !== 'string' || typeof body.token !== 'string' || !Array.isArray(body.changes) || (body.base != null && typeof body.base !== 'string')) {
       throw badRequest('A review sent back is { copy, token, changes }, and a live page\'s its base too');
     }
-    const again = sends.token(body.token);
-    if (again) return tooMany(res, again);
+    // Only a bad token is a failure to let in: a review refused for
+    // another reason, such as a closed copy, came from someone who had it.
+    if (reviews.holds(body.copy, body.token)) {
+      const wait = sends(body.copy);
+      if (wait) return tooMany(res, wait);
+    } else badTokens.failed(sender);
     let taken;
     try {
       taken = reviews.receive({ copy: body.copy, changes: body.changes, ...(body.base != null && { base: body.base }) }, body.token, { now: now() });
@@ -796,30 +802,8 @@ export function reviewHostsOf(list, hosts = new Set(LOOPBACK)) {
   });
 }
 
-/**
- * A count of what each key does in a while, `{ max, per }` ms: `take(key)`
- * counts one more and gives back 0, or, once the key has had its `max` in
- * the last `per`, the seconds until it may again.
- */
-function limiter({ max, per }) {
-  const seen = new Map();
-  return (key) => {
-    const at = Date.now();
-    // What's past is forgotten, so keys don't pile up.
-    if (seen.size > 10000) for (const [k, times] of seen) if (times.at(-1) <= at - per) seen.delete(k);
-    const times = (seen.get(key) ?? []).filter((t) => t > at - per);
-    if (times.length >= max) {
-      seen.set(key, times);
-      return Math.max(1, Math.ceil((times[0] + per - at) / 1000));
-    }
-    times.push(at);
-    seen.set(key, times);
-    return 0;
-  };
-}
-
 function tooMany(res, seconds) {
-  send(res, 429, 'too many reviews sent: try again later', 'text/plain', { 'Retry-After': String(seconds) });
+  send(res, 429, 'too many sent for now: try again later', 'text/plain', { 'Retry-After': String(seconds) });
 }
 
 function readJson(req, limit = MAX_BODY) {
