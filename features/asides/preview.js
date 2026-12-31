@@ -467,7 +467,9 @@
     const who = voice(keyOf());
     chipOf(b, who);
     b.textContent = who ? who.name : '';
-    b.setAttribute('aria-label', words ? `Write an aside about “${words}”` : 'Write an aside about this line');
+    // Named with the name it shows, first, for someone who says what they see to press it.
+    const does = words ? `rite an aside about “${words}”` : 'rite an aside about this line';
+    b.setAttribute('aria-label', who ? `${who.name}: w${does}` : `W${does}`);
     b.title = b.getAttribute('aria-label');
     const at = placeBy(b, el, y);
     const left = who && at.beside ? at.margin : at.gutter;
@@ -591,6 +593,8 @@
   let opened = null;   // what it's about, `{ line, words, nth, reply }`, and where it came from; for one already there, `own`, as read, and `part`, its element; and `source`, the text `line` is of, on `page`, `draft`, the same for as long as it's written, however often it's drawn, and `gone`, once its line is
   let made = 0;        // for the ids the `#` list's options go by
   let letGo = null;    // stops keeping it in sight of a keyboard on the screen
+  // The keys that write it, as this system has them.
+  const WRITES = /Mac|iP(?:hone|ad|od)/.test(navigator.platform) ? '⌘↵' : 'Ctrl+Enter';
   const MOMENT = 300;  // milliseconds the app may have the keyboard for, to write an edit
   const GIVEN = 50;    // and till it's said to give it back to what had it
   function open(about, kept = {}) {
@@ -670,7 +674,7 @@
     actions.className = 'gm-compose-actions';
     // Write, a paper airplane, its name said and shown on hover, so it needs
     // no translating.
-    const write = Object.assign(document.createElement('button'), { type: 'button', className: 'gm-compose-write', title: 'Write (⌘↵)' });
+    const write = Object.assign(document.createElement('button'), { type: 'button', className: 'gm-compose-write', title: `Write (${WRITES})` });
     write.setAttribute('aria-label', 'Write');
     write.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     write.addEventListener('click', () => submit());
@@ -685,7 +689,7 @@
     const keys = document.createElement('span');
     keys.id = `${id}-keys`;
     keys.hidden = true;
-    keys.textContent = `⌘↵ writes; Esc ${about.own ? 'leaves it as it was' : 'takes it away'}`;
+    keys.textContent = `${WRITES} writes; Esc ${about.own ? 'leaves it as it was' : 'takes it away'}`;
     actions.append(keys);
     // One already there can be taken out, a bin, at the other end from Write,
     // unless someone else has replied to it: the thread is theirs too.
