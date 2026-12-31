@@ -33,6 +33,7 @@
 import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, declareReviewer } from './write.js';
 import { matched } from '../match.js';
 import { STYLES } from '../mark.js';
+import { hasImage } from '../source.js';
 
 // What an aside in a review may be, at most.
 export const LIMITS = { text: 2000, words: 200, lineText: 2000, topics: 16 };
@@ -78,7 +79,7 @@ export function textRefused(text) {
   if (CONTROL.test(text)) return 'its text has a control character in it';
   if (text.length > LIMITS.text) return `its text is longer than ${LIMITS.text} characters`;
   if (/<\/?[a-z!?]/i.test(text)) return 'its text has HTML in it';
-  if (/(?:^|[^\\])!\[/.test(text)) return 'its text has an image in it';
+  if (hasImage(text)) return 'its text has an image in it';
   for (const m of text.matchAll(/\]\(\s*<?([^)>]*)/g)) {
     if (/^(?:javascript|vbscript|data):/.test(destination(m[1]))) return 'its text links to a script';
   }

@@ -458,6 +458,9 @@ export function lineOfEach(inline) {
   return line === src.split('\n').length - 1 ? out : null;
 }
 
+/** Whether `s` has an image in it, `![`: one after an odd number of backslashes is escaped, as each two are a backslash. */
+export const hasImage = (s) => /(?:^|[^\\])(?:\\\\)*!\[/.test(s);
+
 /** `s` with what a regex reads as syntax escaped, to match as written. */
 export const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

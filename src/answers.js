@@ -23,6 +23,7 @@
 
 import { FEATURES } from '../features/index.js';
 import { matched } from '../features/match.js';
+import { hasImage } from '../features/source.js';
 import { render } from './render.js';
 
 export const LIMITS = { text: 2000 };
@@ -103,7 +104,7 @@ export function answerRefused(was, now, features = FEATURES) {
   const added = addedBy(String(was), now);
   if (CONTROL.test(added)) return 'what it fills in has a control character in it';
   if (/<\/?[a-z!?]/i.test(added)) return 'what it fills in has HTML in it';
-  if (/(?:^|[^\\])!\[/.test(now) && !/(?:^|[^\\])!\[/.test(was)) return 'what it fills in has an image in it';
+  if (hasImage(now) && !hasImage(was)) return 'what it fills in has an image in it';
   for (const m of now.matchAll(/\]\(\s*<?([^)>]*)/g)) {
     if (/^(?:javascript|vbscript|data):/.test(destination(m[1]))) return 'what it fills in links to a script';
   }
