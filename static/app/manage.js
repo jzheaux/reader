@@ -88,7 +88,7 @@ export async function copyLiveLink(p) {
     } catch {
       copied = copyByHand(url);
     }
-    const where = local ? ': it opens on this machine only, as reader is reached by no other name (start it with --tailscale)' : '';
+    const where = local ? ': it opens on this machine only, as reader is reached by no other name; run from a terminal, reader --tailscale gives it one' : '';
     toast(copied ? `copied the live page's link, ${url}${where}` : `the live page's link, which the browser wouldn't copy: ${url}${where}`);
   } catch (err) {
     toast(err.message, true);
