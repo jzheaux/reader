@@ -9,20 +9,19 @@
 
 import { render } from './render.js';
 import { modesOf } from './branches.js';
-
-const ASIDE = /^[ \t]*~/;
+import { asideLines } from './answers.js';
 
 /** `{ done, of }` for `text`; `of` is 0 when there's nothing on it to do. */
 export function progressOf(text) {
   if (modesOf(text)?.filling === false) return { done: 0, of: 0 };
-  const lines = String(text).split(/\r?\n/);
+  const asides = asideLines(text);
   const sections = [];
   const others = [];
   for (const [, attrs] of render(String(text), { lines: true }).body.matchAll(/<[a-z][\w-]*\b([^>]*)>/gi)) {
     const m = /\sdata-(?:done|answered)="(true|false)"/.exec(attrs);
     if (!m) continue;
     const line = Number(/\sdata-line="(\d+)"/.exec(attrs)?.[1] ?? NaN);
-    if (ASIDE.test(lines[line] ?? '')) continue;
+    if (asides.has(line)) continue;
     (/\sclass="[^"]*\bsection-done\b/.test(attrs) ? sections : others).push(m[1] === 'true');
   }
   const counted = sections.length ? sections : others;

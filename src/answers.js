@@ -30,8 +30,6 @@ export const KINDS = ['box', 'field'];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-// An aside's line: its own, and never a reviewer's to answer on.
-const ASIDE = /^[ \t]*~/;
 
 /** An answer refused, saying which, as the asides' ReviewError does: a 422. */
 export class AnswerError extends Error {
@@ -42,8 +40,8 @@ export class AnswerError extends Error {
   }
 }
 
-/** The lines of `src` that are an aside's, as the feature that writes them reads them (its `review`): none without it. */
-const asideLines = (src, features) => features.find((f) => f.review)?.review.lines(src) ?? new Set();
+/** The lines of `src` that are an aside's, as the feature that writes them reads them (its `review`): none without it. Not every line that starts with a `~`: `~20 people` is the page's own. */
+export const asideLines = (src, features = FEATURES) => features.find((f) => f.review)?.review.lines(src) ?? new Set();
 
 /** `line` with every feature's answers on it cleared. */
 export function cleared(line, features = FEATURES) {
@@ -59,6 +57,7 @@ export function cleared(line, features = FEATURES) {
 export function answerable(src, { render: draw = render } = {}) {
   const body = draw(String(src), { lines: true }).body;
   const lines = String(src).split(/\r?\n/);
+  const asides = asideLines(src);
   const out = new Set();
   for (const m of body.matchAll(/<[a-z][\w-]*\b([^>]*)>/gi)) {
     const attrs = m[1];
@@ -66,7 +65,7 @@ export function answerable(src, { render: draw = render } = {}) {
     const at = /\sdata-line="(\d+)"/.exec(attrs);
     if (!at) continue;
     const n = Number(at[1]);
-    if (n < lines.length && !ASIDE.test(lines[n])) out.add(n);
+    if (n < lines.length && !asides.has(n)) out.add(n);
   }
   return out;
 }
@@ -92,7 +91,7 @@ function destination(s) {
 }
 
 /**
- * Why `now` can't answer `was`, the copy's line, or null when it can: it's
+ * Why `now` can't answer `was`, one of the copy's lines that can be answered (`answerable`), or null when it can: it's
  * one line, as `was` with only its answers changed, and what it adds is
  * text an aside could be.
  */
@@ -100,7 +99,6 @@ export function answerRefused(was, now, features = FEATURES) {
   if (typeof now !== 'string') return 'it isn\'t a line';
   if (/[\r\n]/.test(now)) return 'it\'s more than one line';
   if (now.length > String(was).length + LIMITS.text) return `what it adds is longer than ${LIMITS.text} characters`;
-  if (ASIDE.test(was) || ASIDE.test(now)) return 'it\'s on an aside\'s line, whose box is the writer\'s to tick';
   if (cleared(was, features) !== cleared(now, features)) return 'it changes the copy\'s own text, not only what\'s filled in';
   const added = addedBy(String(was), now);
   if (CONTROL.test(added)) return 'what it fills in has a control character in it';

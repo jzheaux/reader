@@ -86,7 +86,6 @@ test('a line is answered when only what is filled in on it changes, each feature
   assert.match(answerRefused('@ Your name:', '@ Your name: a\nb'), /more than one line/);
   assert.equal(answerRefused('A: ( ) Yes ( ) No', 'A: ( ) Yes (x) No'), null, 'an answer\'s choice');
   assert.match(answerRefused('Good (Josh): it worked', 'Good [x] (Josh): it worked'), /changes the copy's own text/, 'a card done is the writer\'s');
-  assert.match(answerRefused('~m [ ] Which lane?', '~m [x] Which lane?'), /writer's to tick/);
 });
 
 test('only the lines drawn with something to fill in can be answered: not code, not an aside', () => {
@@ -104,6 +103,22 @@ test('only the lines drawn with something to fill in can be answered: not code, 
   no({ ...answer(FORM, '@ Your name:', '@ Your name: M', 'a3'), kind: 'puzzle' });
   no({ ...answer(FORM, '@ Your name:', '@ Your name: M', 'a4'), lineText: '@ Their name:' });
   assert.equal(checkAnswer(answer(FORM, '@ Your name:', '@ Your name: Maria', 'a5', 'field'), { sent: FORM, alias: 'm', lines }).text, '@ Your name: Maria');
+});
+
+test('a line that starts with a ~ but isn\'t an aside is filled in as any other; an aside\'s, a thread\'s box or a reply\'s blank, isn\'t', async () => {
+  const lines = ['~20 people: [@ who brings bread]', '~~Old~~ New: [@ name]', '~/notes: [@ file]'];
+  const { file, reviews } = folder('mode: commenting, filling\nlive-until: 2026-11-24\n');
+  fs.appendFileSync(file, `\n${lines.join('\n\n')}\n~m [ ] Which file?\n~~m This? [@ one]\n`);
+  const { id } = reviews.liveLink('walk.maria.md', { writer: 'Josh', now: NOW });
+  const { html } = await reviews.livePage(id, { send: 'x', writer: 'Josh', now: NOW });
+  const { live, send } = copyOf(html);
+  const src = sourceOf(html);
+  const take = (changes) => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW });
+  const said = (l) => l.replace(']', ': Ana]');
+  assert.equal(take(lines.map((l, i) => answer(src, l, said(l), `t${i}`, 'field'))).answers, 3);
+  for (const l of lines) assert.ok(fs.readFileSync(file, 'utf8').includes(`\n${said(l)}\n`), l);
+  assert.throws(() => take([answer(src, '~m [ ] Which', '~m [x] Which file?', 't8')]), /has nothing to fill in/);
+  assert.throws(() => take([answer(src, '~~m This', '~~m This? [@ one: yes]', 't9', 'field')]), /has nothing to fill in/);
 });
 
 test('an answer\'s choices can be picked, but a retro card\'s mark is the writer\'s', () => {
