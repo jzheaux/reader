@@ -267,6 +267,30 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   await p.window.happyDOM.abort();
 });
 
+test('an aside still being written when the copy is sent back isn\'t taken after it, and says why', async () => {
+  const { html, copy } = await copyOf();
+  const p = await open(html);
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  p.beside(at('The end.') + 1);
+  await p.send();
+  await p.write('Already?');
+  assert.match(p.$('.gm-compose-error').textContent, /This review has been saved to send back: nothing more can be written in it\./);
+  assert.deepEqual(JSON.parse(p.kept()[`reader-review:${copy}`]).changes.map((c) => c.text), ['Which lane?']);
+  await p.window.happyDOM.abort();
+});
+
+test('a browser with no room to keep the reviewer\'s asides says to send them back before closing the page', async () => {
+  const { html } = await copyOf();
+  const p = await open(html);
+  Object.defineProperty(p.window, 'localStorage', { value: { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } } });
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  assert.ok(p.$$('.gm-aside-cell').some((c) => /Which lane\?/.test(c.textContent)), 'on the page all the same');
+  assert.match(p.$('.rv-said').textContent, /^This browser won’t keep your asides if the page is closed: send them back before you close it\.$/);
+  await p.window.happyDOM.abort();
+});
+
 test('a copy sent to the writer\'s reader says it was sent; pressed too soon, Send back says why only till something\'s written (gh-68)', async () => {
   const { dir, reviews: r } = folder();
   const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
@@ -403,6 +427,50 @@ test('a change to an aside that isn\'t the reviewer\'s is refused, POSTed or imp
   assert.throws(() => r.importCopy(forged('~~# Mine.\n', '')), /isn't Maria's/);
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** The copy `html` as Maria sent it back, what she did to its source being `edit`. */
+const returned = (html, edit) => html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+  const source = JSON.parse(json);
+  return `${a}${JSON.stringify({ ...source, src: edit(source.src), back: { reviewer: 'Maria', alias: 'm' } })}${b}`;
+});
+
+test('import refuses a change to an aside the writer has changed since, whichever of its lines, rather than write over it', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    const was = fs.readFileSync(file, 'utf8').replace('The end.\n', 'The end.\n~m [ ] Too soon.\n~m\n~m Say more.\n');
+    fs.writeFileSync(file, was);
+    const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    for (const [from, to] of [['~m Say more.', '~m Say more, Josh adds.'], ['~m Say more.\n', '~m Say more.\n~m\n~m Josh adds.\n']]) {
+      const since = was.replace(from, to);
+      fs.writeFileSync(file, since);
+      for (const edit of [(src) => src.replace('Too soon.', 'Too late.'), (src) => src.replace('~m [ ] Too soon.\n~m\n~m Say more.\n', '')]) {
+        assert.throws(() => r.importCopy(returned(html, edit)), /An aside changed here has changed in the branch since the copy was sent: “~m \[ \] Too soon\.”/);
+        assert.equal(fs.readFileSync(file, 'utf8'), since);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('import refuses a copy the writer has closed, and a live page, which sends its own', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting\n', 'mode: commenting\nlive-until: 2099-01-01\n'));
+    const was = fs.readFileSync(file, 'utf8');
+    const add = (src) => src.replace('The end.\n', 'The end.\n~m [ ] Already?\n');
+    const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    r.close(copy);
+    assert.throws(() => r.importCopy(returned(html, add)), /The writer has closed this copy: it takes no more reviews/);
+    const live = await r.livePage(r.liveLink('story.draft.md', { writer: 'Josh' }).id, { send: 'x', writer: 'Josh' });
+    assert.throws(() => r.importCopy(returned(live.html, add)), /That copy wasn't sent from this reader/);
+    assert.equal(fs.readFileSync(file, 'utf8'), was);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('import refuses what isn\'t a review copy sent back, or one that changes more than asides', async () => {
