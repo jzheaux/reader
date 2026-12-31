@@ -1,11 +1,11 @@
 /**
  * Sharing reader on this machine's tailnet with `tailscale serve`, for
- * `reader --tailscale`: each of its two ports, the app's and the preview
- * frames', is served at the same port on the tailnet, over plain HTTP, to
+ * `reader --tailscale`: each of its three ports, the app's, the preview
+ * frames' and live pages', is served at the same port on the tailnet, over plain HTTP, to
  * 127.0.0.1, where reader listens. The tailnet's names for this machine are
- * then names reader answers to (`allowHosts`), and the frames, a port apart
- * from the app on the tailnet as they are here, are found where the page
- * looks for them.
+ * then names reader answers to (`allowHosts`), and the frames and live
+ * pages, as far from the app on the tailnet as they are here, are found
+ * where the page looks for them.
  *
  * What it adds it takes away again when reader stops; a port the tailnet
  * already serves to reader's, set up by hand say, it leaves as it was.

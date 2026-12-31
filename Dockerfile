@@ -22,8 +22,9 @@ RUN mkdir /docs && chown node:node /docs
 USER node
 VOLUME /docs
 # 8735 serves the preview frames where a browser can't have them at
-# frames.localhost on 8734 (Safari, or another device).
-EXPOSE 8734 8735
+# frames.localhost on 8734 (Safari, or another device). 8736 serves live
+# pages, and nothing else.
+EXPOSE 8734 8735 8736
 
-ENTRYPOINT ["node", "bin/reader.js", "/docs", "--host", "0.0.0.0", "--port", "8734", "--frame-port", "8735", "--no-browser"]
+ENTRYPOINT ["node", "bin/reader.js", "/docs", "--host", "0.0.0.0", "--port", "8734", "--frame-port", "8735", "--live-port", "8736", "--no-browser"]
 CMD []

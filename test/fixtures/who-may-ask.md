@@ -5,12 +5,14 @@ The rules are in `src/rules.js`.
 
 ## The app's port
 
-| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A reviewer, by `--review-host` | A name reader has not been given |
+A live page isn't here: its address is let through to a 404, as any the app doesn't have is.
+
+| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A live page | A name reader has not been given |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `GET /` | yes | yes | yes | yes | yes | yes | - | - |
-| `HEAD /` | yes | yes | yes | yes | yes | yes | - | - |
-| `GET /read/note.md` | yes | yes | yes | yes | yes | yes | - | - |
-| `GET /app/main.js` | yes | yes | yes | yes | yes | yes | - | - |
+| `GET /` | yes | yes | yes | yes | yes | yes | yes | - |
+| `HEAD /` | yes | yes | yes | yes | yes | yes | yes | - |
+| `GET /read/note.md` | yes | yes | yes | yes | yes | yes | yes | - |
+| `GET /app/main.js` | yes | yes | yes | yes | yes | yes | yes | - |
 | `GET /content/note.md` | yes | yes | yes | - | - | - | - | - |
 | `HEAD /content/note.md` | yes | yes | yes | - | - | - | - | - |
 | `GET /content/dot.png` | yes | yes | yes | - | - | - | - | - |
@@ -44,16 +46,15 @@ The rules are in `src/rules.js`.
 | `POST /api/a-route-with-no-rule` | yes | - | - | - | - | - | - | - |
 | `POST /` | - | - | - | - | - | - | - | - |
 | `DELETE /content/note.md` | yes | - | - | - | - | - | - | - |
-| `GET /r/AAAAAAAAAAAAAAAAAAAAAA` | yes | yes | yes | yes | yes | yes | yes | - |
-| `POST /api/send-back` | yes | yes | yes | yes | yes | yes | yes | - |
-| `OPTIONS /api/send-back` | yes | yes | yes | yes | yes | yes | yes | - |
+| `GET /live/AAAAAAAAAAAAAAAAAAAAAA` | yes | yes | yes | yes | yes | yes | yes | - |
+| `POST /live/AAAAAAAAAAAAAAAAAAAAAA/changes` | - | - | - | - | - | - | - | - |
 
 ## The preview frames' address, `frames.localhost`
 
 Asked for by that name, whoever asks.
 Nothing but what a frame loads is there, so the API is a 404, and a write a 405.
 
-| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A reviewer, by `--review-host` | A name reader has not been given |
+| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A live page | A name reader has not been given |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `GET /preview.html` | yes | yes | yes | yes | yes | yes | yes | yes |
 | `GET /preview.js` | yes | yes | yes | yes | yes | yes | yes | yes |
@@ -62,9 +63,25 @@ Nothing but what a frame loads is there, so the API is a 404, and a write a 405.
 
 ## The preview frames' own port
 
-| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A reviewer, by `--review-host` | A name reader has not been given |
+| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A live page | A name reader has not been given |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `GET /preview.html` | yes | yes | yes | yes | yes | yes | - | - |
-| `GET /preview.js` | yes | yes | yes | yes | yes | yes | - | - |
-| `GET /api/tree` | yes | yes | yes | yes | yes | yes | - | - |
-| `POST /api/file` | yes | yes | yes | yes | yes | yes | - | - |
+| `GET /preview.html` | yes | yes | yes | yes | yes | yes | yes | - |
+| `GET /preview.js` | yes | yes | yes | yes | yes | yes | yes | - |
+| `GET /api/tree` | yes | yes | yes | yes | yes | yes | yes | - |
+| `POST /api/file` | yes | yes | yes | yes | yes | yes | yes | - |
+
+## The live port
+
+Anyone's to ask, by any name: the link's id is what lets them in, and to send, the token its page carries, which the route checks.
+
+| | The app | A link on another site | An image in a preview frame | A preview frame's script | Another site's script | Another site's `<script>` | A live page | A name reader has not been given |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `GET /live/AAAAAAAAAAAAAAAAAAAAAA` | yes | yes | yes | yes | yes | yes | yes | yes |
+| `POST /live/AAAAAAAAAAAAAAAAAAAAAA/changes` | yes | yes | yes | yes | yes | yes | yes | yes |
+| `OPTIONS /live/AAAAAAAAAAAAAAAAAAAAAA/changes` | yes | yes | yes | yes | yes | yes | yes | yes |
+| `GET /` | - | - | - | - | - | - | - | - |
+| `GET /app/main.js` | - | - | - | - | - | - | - | - |
+| `GET /content/note.md` | - | - | - | - | - | - | - | - |
+| `GET /api/tree` | - | - | - | - | - | - | - | - |
+| `PUT /api/file` | - | - | - | - | - | - | - | - |
+| `GET /preview.html` | - | - | - | - | - | - | - | - |

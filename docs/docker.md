@@ -33,6 +33,9 @@ Then open <http://localhost:8734/>. `Ctrl-C` stops it.
   wherever that goes: `-p 127.0.0.1:9000:8734 -p 127.0.0.1:9001:8735`.
   Without it, Chrome and Edge on this machine still work; Safari shows a
   blank page.
+- **Port 8736** serves [live pages](https://jzheaux.github.io/reader/exporting.html#a-live-review-page), and nothing else.
+  Publish it, `-p 8736:8736`, only if you send anyone one, two ports after wherever 8734 goes.
+  If a proxy is in front of it, give reader the proxy's address with `--live-url`.
 - **The user** is `node`, uid 1000, not root. A directory mounted from the
   host has to be writable by 1000, or the container run as its owner:
   `--user "$(id -u):$(id -g)"`.

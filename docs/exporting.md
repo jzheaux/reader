@@ -78,7 +78,7 @@ A site that won't be framed shows nothing there, so **Open in a new tab** is alw
 
 ### Sent straight back
 
-When reader can be reached from other devices ([`--host`, `--allow-host`, `--review-host` or `--tailscale`](install.md#from-another-device)), the copy it saves knows where it came from.
+When reader can be reached from other devices ([`--host`, `--allow-host` or `--tailscale`](install.md#from-another-device), or [`--live-url`](install.md#only-your-live-pages)), the copy it saves knows where it came from.
 Its **Send back** sends the reviewer's asides straight to your reader instead, into the branch, as an import would, with nothing for the reviewer to save or attach.
 
 To have a copy reach you, start reader so that the reviewer's browser can reach it, before you export: on a tailnet you share with the reviewer, say,
@@ -87,8 +87,8 @@ To have a copy reach you, start reader so that the reviewer's browser can reach 
 $ reader ~/stories --tailscale
 ```
 
-and a copy exported then sends back to `http://<your machine>.<tailnet>.ts.net:8734/api/send-back`.
-`--review-host` names a reviewer's way to your machine that reaches only that address, not your files.
+and a copy exported then sends back to `http://<your machine>.<tailnet>.ts.net:8736/live/<its id>/changes`.
+That port has nothing of yours but what you've sent or made live, so you can [let others reach it alone](install.md#only-your-live-pages), and not your files.
 A copy exported with reader on this machine alone sends nothing anywhere: it saves itself, for the reviewer to send you.
 If the page can't reach your reader from where the reviewer is, or your reader doesn't take the review, it saves the new copy instead and says which it did.
 A browser may ask the reviewer first whether the page may reach a device on their network.
@@ -112,9 +112,9 @@ live-until: 2026-11-27
 ---
 ```
 
-The byline says "Live until 2026-11-27", and the branch's row has a link icon, **Copy link**, which copies the page's address, `http://<your machine>:8734/r/k3v9q2…`.
+The byline says "Live until 2026-11-27", and the branch's row has a link icon, **Copy link**, which copies the page's address, `http://<your machine>:8736/live/k3v9q2…`.
 The address is made the first time you copy it, is the same from then on, and can't be guessed: whoever has the link can open the page, and no one else can find it.
-It's the address as the reviewer reaches your reader, so reader has to be reachable from where they are, with [`--tailscale`](install.md#from-another-device) say; without that, it opens on this machine only, and Copy link says so.
+It's the address as the reviewer reaches your reader, so reader has to be reachable from where they are, with [`--tailscale`](install.md#from-another-device) say, or [its port alone let out](install.md#only-your-live-pages); without that, it opens on this machine only, and Copy link says so.
 
 The page is the review copy, served: drawn from the branch as it is each time it's opened, so your replies show when the reviewer opens it again.
 Each aside they write, and each box they tick or field they fill in, goes into the branch as soon as it's made, the same way a copy's do, and the bar counts what they've sent.
