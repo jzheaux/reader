@@ -20,7 +20,6 @@
  *   POST /api/export           { path, drawn?, print? } -> the same, with what the preview frame drew set into it; `print` for paper
  *                              a branch in a review mode as a review copy, `story.review.html` (src/review.js);
  *                              served beyond this machine, its Send back sends to the live port (`sendBackFor`, #69)
- *   POST /api/review-copy/close   { copy } -> { copy, open: false }: no review of it is taken from now on
  *   POST /api/import           { html } -> { path, copy, asides }: a review copy sent back as a file, its reviewer's asides
  *                              taken into its branch; refused, 422, naming what's wrong
  *   POST /api/merge            { path } -> { path, merged, trash }: a branch merged into its main version (src/merge.js)
@@ -508,10 +507,6 @@ export function createServer({ root, allowHosts = [], liveUrl = null, now = Date
       return sendJson(res, { ...result, threads: openThreads(body.text, await writing) });
     }
     if (route === '/api/export' && req.method === 'POST') return sendExport(req, res, body.path, body);
-    if (route === '/api/review-copy/close' && req.method === 'POST') {
-      if (typeof body.copy !== 'string') throw badRequest('copy must be a string');
-      return sendJson(res, reviews.close(body.copy));
-    }
     if (route === '/api/import' && req.method === 'POST') {
       if (typeof body.html !== 'string') throw badRequest('html must be a string');
       return sendJson(res, reviews.importCopy(body.html));
