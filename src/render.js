@@ -157,7 +157,7 @@ function markLines(tokens, env, Token) {
   for (const t of tokens) {
     if (t.type === 'inline') lineSpans(t, lineOf, Token);
     if (!t.block || !t.map || t.nesting < 0 || t.type === 'inline') continue;
-    t.attrSet('data-line', lineOf(t.map[0]));
+    t.attrSet('data-line', lineOf(t.meta?.wordsFrom ?? t.map[0]));
   }
 }
 
