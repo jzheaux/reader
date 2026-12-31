@@ -313,6 +313,7 @@ test('past its open-until, the live page is a record: no composer', async () => 
   const p = await openPage(html, { fetch: async () => { throw new Error('nothing to send'); } });
   assert.match(p.said(), /closed for asides/);
   assert.equal(p.$('.gm-compose-add'), null);
+  assert.equal(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'nor told to write beside any line');
   await p.window.happyDOM.abort();
 });
 

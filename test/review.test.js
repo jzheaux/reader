@@ -201,6 +201,7 @@ test('the copy refuses, in the composer, an aside it couldn\'t send back', async
   await p.write('See <b>this</b>');
   assert.ok(p.$('div.gm-composer'), 'still open');
   assert.match(p.$('.gm-compose-error').textContent, /HTML/);
+  assert.notEqual(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'there\'s more to write');
 });
 
 /** Maria's review, written in the copy and sent back as a new copy: its page, and the HTML saved. */
@@ -230,6 +231,7 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   assert.equal(p.$('.rv-send').disabled, true);
   assert.equal(p.$('.rv-send').textContent, 'Saved');
   assert.match(p.$('.rv-said').textContent, /^Saved this copy.*send that file to the writer\.$/);
+  assert.equal(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'nor told to write beside any line');
   await assert.rejects(Promise.resolve().then(() => {
     p.beside(at('The end.'));
     if (!p.$('div.gm-composer')) throw new Error('no composer');

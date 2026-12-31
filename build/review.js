@@ -365,6 +365,8 @@ const STYLE = `
 :root { scroll-padding-bottom: var(--rv-bar, 0); }
 @media screen { body { padding-bottom: var(--rv-bar, 0); } }
 .rv-bar:focus { outline: none; }
+/* Closed, or sent back, there's no more to write beside any line. */
+.rv-shut .gm-h-hint { display: none; }
 .rv-said { margin: 0; }
 .rv-pick { display: flex; gap: 8px; }
 .rv-pick[hidden], .rv-send[hidden] { display: none; }
@@ -671,6 +673,7 @@ function say(text) {
   tell();
 }
 function tell() {
+  document.documentElement.classList.toggle('rv-shut', Boolean(shut()));
   const me = who();
   if (live) {
     // Drawn again only when it differs, so the words being copied stay selected.

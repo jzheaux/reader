@@ -289,7 +289,7 @@ It's your first name alone: if you're Josh, `reviewer j: Josh` is you, and `revi
 A reviewer's aside starts with a box, `~# [ ]`, as a thread to resolve; your own voice's is a note, and has none.
 A second aside about the same line, in the same voice, with no other aside or reply between, goes on as the next line of the one before it, as it would if you typed it under that one; its own box, if it would have one, is the first one's.
 A topic of its own, or words chosen, makes it an aside of its own.
-On a [review copy](exporting.md#a-review-copy) or a live page, it's refused instead, and says so.
+On a [review copy](exporting.md#a-review-copy) or a live page, it's refused instead, and says you have one there already, to press and add to.
 There, your own asides are the ones in your name, written on the page or sent from it before, and changing or deleting one goes back to the writer as writing one does; there's no undo there.
 A page past the time it's open until still takes an aside: it's about the record, and changes nothing in it.
 
@@ -312,6 +312,7 @@ The words go in any order, with commas, spaces or `and` between them.
 A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why, as **Export** does.
 
 On the pages a reviewer opens, the columns are headed "Document" and "Comments", with "Write beside any line" under "Comments", so they know the margin is theirs from the start.
+Once the page is closed, or its copy sent back, that goes, as there's no more to write.
 `speaker:` and `listener:` in the front matter name them otherwise, such as `speaker: Instructions` for a worksheet.
 In `mode: filling`, where there's nothing to write in the margin, it has no heading.
 A thread's box is yours to tick, as resolving a thread is the writer's.
