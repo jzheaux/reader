@@ -12,6 +12,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, listenFrames } from '../src/server.js';
+import { allowed, RULES } from '../src/rules.js';
 
 const TABLE = new URL('./fixtures/who-may-ask.md', import.meta.url);
 const SERVER = new URL('../src/server.js', import.meta.url);
@@ -151,4 +152,26 @@ test('every route the server answers is in the table (gh-374)', () => {
   const routes = [...fs.readFileSync(SERVER, 'utf8').matchAll(/route === '([^']+)'/g)].map((m) => m[1]).filter((r) => r !== '/' && r !== '/preview.html');
   assert.ok(routes.length > 20);
   assert.deepEqual(routes.filter((r) => !asked.has(r)), []);
+});
+
+test('the first rule that matches decides, a path is matched whole or under its /**, and what none matches is refused (gh-374)', () => {
+  const yes = () => true;
+  const no = () => false;
+  const rules = [
+    { path: '/a/b', allow: no },
+    { path: '/a/**', method: ['GET'], allow: [no, yes] },
+    { on: 'frames', allow: yes },
+  ];
+  const r = (path, method = 'GET', on = 'app') => allowed({ on, path, method }, rules);
+  assert.equal(r('/a/b'), false);
+  assert.equal(r('/a/c'), true);
+  assert.equal(r('/a/b/c'), true);
+  assert.equal(r('/ab'), false);
+  assert.equal(r('/a/c', 'POST'), false);
+  assert.equal(r('/ab', 'GET', 'frames'), true);
+  // reader's own last rule matches everything, and lets no one in.
+  const last = RULES.at(-1);
+  assert.deepEqual(Object.keys(last), ['path', 'allow']);
+  assert.equal(last.path, '/**');
+  assert.equal(last.allow(), false);
 });
