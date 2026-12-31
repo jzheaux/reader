@@ -140,6 +140,7 @@ $ reader-review deploy
 
 A branch for several reviewers is on each one's list, and they write on it together, each signed by their own link.
 What they write comes back by **Import**, below, as often as you like: each time, only what's new goes into the branch.
+An older download picked after a newer one has nothing new, so it's safe to pick several of them, in any order.
 
 ## Importing several at once
 

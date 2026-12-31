@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createContent, createReviews, progressOf, shortHash, stateOf } from 'reader/review';
+import { createContent, createReviews, merge, progressOf, shortHash, stateOf } from 'reader/review';
 
 const dirs = [];
 after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
@@ -25,7 +25,7 @@ function folder(text, file) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reader-hosted-'));
   dirs.push(dir);
   fs.writeFileSync(path.join(dir, file), text);
-  return { reviews: createReviews(createContent(dir)), read: () => fs.readFileSync(path.join(dir, file), 'utf8') };
+  return { reviews: createReviews(createContent(dir)), read: () => fs.readFileSync(path.join(dir, file), 'utf8'), write: (change) => fs.writeFileSync(path.join(dir, file), change(fs.readFileSync(path.join(dir, file), 'utf8'))) };
 }
 
 /** `page`, as `host` made it, on a server of its own. */
@@ -33,6 +33,7 @@ function server(page) {
   const token = crypto.randomBytes(32).toString('base64url');
   const bases = new Map();
   let { text } = page;
+  let deployed = page;
   let record = { id: page.id, file: page.file, kind: 'live', reviewers: page.reviewers, open: true, token, tokenHash: crypto.createHash('sha256').update(token).digest('hex'), bases: [], taken: [] };
   const none = () => { throw new Error('there is no disk here'); };
   const reviews = createReviews({
@@ -61,7 +62,12 @@ function server(page) {
       const change = { id: crypto.randomUUID(), line: text.split('\n').indexOf(at), alias: as, ...(said == null ? { kind: 'aside-delete' } : { kind: 'aside-edit', topics: [], text: said }) };
       return reviews.receive({ copy: page.id, base: copy.live.base, changes: [change] }, token, { as, now: NOW });
     },
-    back: async () => (await reviews.sentBack(page.id, { base: shortHash(page.text) })).html,
+    back: async (at = Date.now()) => (await reviews.sentBack(page.id, { base: shortHash(deployed.text), now: at })).html,
+    /** Hosted again, keeping what's been written on it, as reader-review does. */
+    again(next) {
+      text = merge(next.from ?? deployed.text, text, next.text).text;
+      deployed = next;
+    },
   };
 }
 
@@ -134,4 +140,65 @@ test('a reviewer\'s aside written again or taken out on a hosted page comes back
   await s.change('r', '~r [ ] Read what?', null);
   assert.equal(f.reviews.importCopy(await s.back()).changed, 2);
   assert.equal(f.read(), TWO.replace('Hello.', 'Hello.\n~k [ ] Which one?'));
+});
+
+test('downloads of a hosted page imported in any order take nothing out, add nothing twice, and leave out what was deleted', async () => {
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [2, 2, 0]]) {
+    const f = folder(ONE, 'story.ana.md');
+    const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+    await s.write('k', 'Hello.', 'First.');
+    await s.write('k', '- [ ] Read it.', 'Second.');
+    const downloads = [await s.back(NOW + 1)];
+    await s.change('k', '~k [ ] Second.', null);
+    await s.write('k', '- [ ] Read it.', 'Third.');
+    downloads.push(await s.back(NOW + 2));
+    await s.write('k', '- [ ] Read it.', '- [x] Read it.');
+    downloads.push(await s.back(NOW + 3));
+    for (const i of order) f.reviews.importCopy(downloads[i]);
+    assert.equal(f.read(), ONE.replace('Hello.', 'Hello.\n~k [ ] First.').replace('- [ ] Read it.', '- [x] Read it.\n~k [ ] Third.'), `picked in the order ${order}`);
+  }
+});
+
+test('an older download with nothing the newer one has left comes to nothing, though the newer had nothing new', async () => {
+  const f = folder(ONE, 'story.ana.md');
+  const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+  await s.write('k', 'Hello.', 'First.');
+  const older = await s.back(NOW + 1);
+  await s.change('k', '~k [ ] First.', null);
+  assert.equal(f.reviews.importCopy(await s.back(NOW + 2)).asides, 0);
+  assert.equal(f.reviews.importCopy(older).asides, 0);
+  assert.equal(f.read(), ONE);
+});
+
+test('downloads from before and after a page was hosted again are taken once, in either order', async () => {
+  for (const order of [[0, 1], [1, 0], [0, 1, 0], [1, 0, 1]]) {
+    const f = folder(ONE, 'story.ana.md');
+    const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+    await s.write('k', 'Hello.', 'First.');
+    const downloads = [await s.back(NOW + 1)];
+    f.write((text) => text.replace('Read it.\n', 'Read it.\n\nMore.\n'));
+    s.again(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+    await s.write('k', 'More.', 'Second.');
+    downloads.push(await s.back(NOW + 2));
+    for (const i of order) f.reviews.importCopy(downloads[i]);
+    assert.equal(f.read(), ONE.replace('Hello.', 'Hello.\n~k [ ] First.').replace('Read it.\n', 'Read it.\n\nMore.\n~k [ ] Second.\n'), `picked in the order ${order}`);
+  }
+});
+
+test('an aside the writer took out before hosting a page again isn\'t missed when the page comes back', async () => {
+  const f = folder(ONE, 'story.ana.md');
+  const s = server(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+  await s.write('k', 'Hello.', 'First.');
+  const first = await s.back(NOW + 1);
+  f.reviews.importCopy(first);
+  f.write((text) => text.replace('~k [ ] First.\n', '').replace('Hello.', 'Hello there.'));
+  s.again(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+  await s.write('k', '- [ ] Read it.', 'Second.');
+  assert.equal(f.reviews.importCopy(await s.back(NOW + 2)).asides, 1);
+  assert.equal(f.reviews.importCopy(first).asides, 0);
+  // And hosted as it first was, with nothing of what was taken then.
+  f.write((text) => text.replace('~k [ ] Second.\n', '').replace('Hello there.', 'Hello.'));
+  s.again(f.reviews.host('story.ana.md', { writer: 'Josh', now: NOW }));
+  assert.equal(f.reviews.importCopy(await s.back(NOW + 3)).changed, undefined);
+  assert.equal(f.read(), ONE);
 });
