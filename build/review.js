@@ -487,11 +487,22 @@ function besides(address) {
     edge.setAttribute('aria-valuenow', String(w));
     return w;
   };
+  // On a narrow window it covers the page, which can't be reached until it's hidden.
+  const narrow = window.matchMedia?.('(max-width: 60rem)');
+  const cover = () => { document.body.inert = Boolean(narrow?.matches) && root.classList.contains('rv-beside-on'); };
   const show = (on) => {
     root.classList.toggle('rv-beside-on', on);
     site.hidden = on;
+    cover();
     remember({ shown: on });
   };
+  narrow?.addEventListener?.('change', () => {
+    const inPage = document.activeElement !== document.body && document.body.contains(document.activeElement);
+    cover();
+    if (inPage && document.body.inert) hide.focus();
+  });
+  // The link pressed on a page the pane then covered, for Hide to go back to.
+  let from = null;
   const go = (url) => {
     const u = new URL(url);
     frame.src = u.href;
@@ -506,8 +517,16 @@ function besides(address) {
   widen(kept.width ?? 50);
   go(address);
   show(kept.shown ?? window.matchMedia?.('(min-width: 60rem)').matches ?? true);
-  hide.addEventListener('click', () => show(false));
-  site.addEventListener('click', () => show(true));
+  // Each hides itself, so the keyboard goes to the other, or back to the link.
+  hide.addEventListener('click', () => {
+    show(false);
+    (from?.isConnected ? from : site).focus();
+    from = null;
+  });
+  site.addEventListener('click', () => {
+    show(true);
+    hide.focus();
+  });
 
   // Dragged, or moved by the arrows, its edge sets how wide it is.
   edge.addEventListener('pointerdown', (e) => {
@@ -546,6 +565,9 @@ function besides(address) {
     e.preventDefault();
     e.stopPropagation();
     go(url.href);
+    if (!document.body.inert) return;
+    from = a;
+    hide.focus();
   }, true);
 }
 let note = '';
