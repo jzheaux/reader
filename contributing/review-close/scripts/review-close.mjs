@@ -94,7 +94,11 @@ const summary = index.replace(/^---\n[\s\S]*?\n---\n/, '').trim().split('\n')[0]
 const tally = line({ ...counts(worktree, { checks: false }), pushed: undefined });
 // What the review cost so far, if Claude Code's logs are here; another AI's aren't.
 const logs = cost.folders(c.main, c.meetings);
-const spent = logs.length ? (({ from, to }) => `\nCost, from Claude Code's logs at the API's list price: ${cost.line(cost.usage(logs, from, to))}.`)(cost.span(c.main, path.basename(day))) : '';
+// A model with no price makes the total only part of it, so then the PR doesn't give one.
+const used = logs.length ? (({ from, to }) => cost.usage(logs, from, to))(cost.span(c.main, path.basename(day))) : null;
+const unpriced = used ? used.me.unpriced + used.forks.unpriced : 0;
+if (unpriced) console.log(`note: the PR says no cost, as ${unpriced} call${unpriced === 1 ? ' was' : 's were'} of a model with no price in contributing/lib/cost.mjs`);
+const spent = used && !unpriced ? `\nCost, from Claude Code's logs at the API's list price: ${cost.line(used)}.` : '';
 const body = path.join(day, 'pr.md');
 fs.writeFileSync(body, `${summary}
 
