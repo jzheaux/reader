@@ -572,6 +572,14 @@ export function createReviews(content) {
       return { copy: id, open: false };
     },
 
+    /** Whether `token` is the one the copy `id` was issued with, whatever has come of the copy since. */
+    holds(id, token) {
+      const record = readRecord(id);
+      const given = typeof token === 'string' && TOKEN.test(token) ? Buffer.from(hash(token), 'hex') : null;
+      const kept = record?.tokenHash ? Buffer.from(record.tokenHash, 'hex') : null;
+      return Boolean(given && kept) && given.length === kept.length && crypto.timingSafeEqual(given, kept);
+    },
+
     /**
      * Takes `review`, `{ copy, changes }`, sent back from the copy's page
      * (#69) with `token`: refused, 403, unless that's the token the copy
@@ -582,12 +590,8 @@ export function createReviews(content) {
      * it's from is known.
      */
     receive(review, token, { now = Date.now(), as = null } = {}) {
-      const record = readRecord(review?.copy);
-      const given = typeof token === 'string' && TOKEN.test(token) ? Buffer.from(hash(token), 'hex') : null;
-      const kept = record?.tokenHash ? Buffer.from(record.tokenHash, 'hex') : null;
-      if (!given || !kept || given.length !== kept.length || !crypto.timingSafeEqual(given, kept)) {
-        throw forbidden('This reader takes no review of that copy with that token');
-      }
+      if (!reviews.holds(review?.copy, token)) throw forbidden('This reader takes no review of that copy with that token');
+      const record = readRecord(review.copy);
       if (record.kind === 'live') return landLive(record, review, now, as);
       if (!record.open && !record.merged) throw forbidden('The writer has closed this copy: it takes no more reviews');
       const { Refused } = asides();
