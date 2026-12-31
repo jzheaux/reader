@@ -375,10 +375,14 @@ const STYLE = `
 .rv-beside-on .rv-beside { display: flex; }
 .rv-beside-on body { margin-right: var(--rv-beside, 50vw); }
 .rv-beside-on .rv-bar { right: calc(var(--rv-beside, 50vw) + 16px); max-width: calc(100vw - var(--rv-beside, 50vw) - 32px); }
-.rv-beside-head { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--gm-rule, GrayText); color: var(--gm-ink, CanvasText); font: 0.86rem/1.3 var(--gm-sans, system-ui, sans-serif); }
+.rv-beside-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--gm-rule, GrayText); color: var(--gm-ink, CanvasText); font: 0.86rem/1.3 var(--gm-sans, system-ui, sans-serif); }
 .rv-beside-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-soft, GrayText); }
 .rv-beside-out { color: inherit; white-space: nowrap; }
 .rv-beside-hide { min-height: 32px; padding: 0 14px; border: 1.5px solid var(--gm-ink, ButtonText); border-radius: 999px; background: none; color: inherit; font: 600 0.86rem/1 var(--gm-sans, system-ui, sans-serif); cursor: pointer; }
+.rv-beside-by { box-sizing: border-box; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0; border: 1.5px solid var(--gm-ink, ButtonText); border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+.rv-beside-by + .rv-beside-by { margin-left: -6px; }
+.rv-beside-by[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.rv-beside-by:focus-visible { outline: 2px solid var(--gm-accent, Highlight); outline-offset: 2px; }
 .rv-beside iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .rv-beside-edge { position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none; }
 .rv-beside-edge:focus-visible { outline: 2px solid var(--gm-accent, Highlight); }
@@ -398,7 +402,7 @@ const STYLE = `
 @media (max-width: 60rem) {
   .rv-beside { width: 100vw; border-left: 0; }
   .rv-beside-on body { margin-right: 0; }
-  .rv-beside-on .rv-bar, .rv-beside-edge { display: none; }
+  .rv-beside-on .rv-bar, .rv-beside-edge, .rv-beside-by { display: none; }
 }
 @media print { .rv-beside-on .rv-beside { display: none; } .rv-beside-on body { margin-right: 0; } }
 /* Sent for comments only: a Done button is shut, as the boxes beside it are, and looks it. */
@@ -473,7 +477,17 @@ function besides(address) {
   const out = make('a', { className: 'rv-beside-out', target: '_blank', rel: 'noopener noreferrer', textContent: 'Open in a new tab' });
   const hide = make('button', { type: 'button', className: 'rv-beside-hide', textContent: 'Hide' });
   const head = make('div', { className: 'rv-beside-head' });
-  head.append(where, out, hide);
+  // Its edge moved a step by a press, for whoever can't drag it.
+  const by = (label, arrow, step) => {
+    const b = make('button', { type: 'button', className: 'rv-beside-by', title: label });
+    b.setAttribute('aria-label', label);
+    b.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${arrow}"/></svg>`;
+    b.addEventListener('click', () => remember({ width: widen(Number(edge.getAttribute('aria-valuenow')) + step) }));
+    return b;
+  };
+  const wider = by('Make the site wider', 'M13 3v10M10 8H2.5M5.5 5l-3 3 3 3', 10);
+  const narrower = by('Make the site narrower', 'M3 3v10M6 8h7.5M10.5 5l3 3-3 3', -10);
+  head.append(wider, narrower, where, out, hide);
   // Nothing of this page's address, its secret among it, goes with what the frame loads.
   const frame = make('iframe', { title: 'The site this is about', referrerPolicy: 'no-referrer' });
   pane.append(edge, head, frame);
@@ -497,6 +511,9 @@ function besides(address) {
     const w = Math.min(75, Math.max(25, Math.round(percent)));
     root.style.setProperty('--rv-beside', `${w}vw`);
     edge.setAttribute('aria-valuenow', String(w));
+    // Not `disabled`, which would drop the keyboard at the last step.
+    wider.setAttribute('aria-disabled', String(w === 75));
+    narrower.setAttribute('aria-disabled', String(w === 25));
     return w;
   };
   // On a narrow window it covers the page, which can't be reached until it's hidden.

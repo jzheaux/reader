@@ -71,8 +71,9 @@ The byline links to it, wherever the document is read.
 On the copy, and on a [live page](#a-live-review-page), it's shown in a frame beside the document, so the reviewer needn't go back and forth between them.
 A link in the document to the same site opens there, rather than in a tab of its own; with a key held, or to anywhere else, a link opens as it always does.
 The frame says where it is, opens in a tab of its own with **Open in a new tab**, and is hidden with **Hide**, and shown again with **Show the site** in the bar.
-Its edge is dragged, or moved with the arrow keys, to make it wider or narrower, and the page remembers both.
-On a narrow window, as a phone's, it isn't shown at first, and takes the whole window when it is.
+Its edge is dragged, or moved with the arrow keys, to make it wider or narrower; two buttons at its top, an arrow each way, do it a step at a time.
+The page remembers how wide it was, and whether it was hidden.
+On a narrow window, as a phone's, it isn't shown at first, and takes the whole window when it is, until it's hidden.
 
 Only an address on the web, `http:` or `https:`, is one; the page may frame that site and no other.
 A site that won't be framed shows nothing there, so **Open in a new tab** is always at hand.

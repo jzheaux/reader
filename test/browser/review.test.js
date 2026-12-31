@@ -84,3 +84,25 @@ test('on a narrow window, the site beside the page takes the keyboard while it c
   await page.keyboard.press('Enter');
   assert.deepEqual(await focused(page), { is: 'rv-who rv-site', shows: true });
 });
+
+test('the site beside the page is made wider or narrower by a press, and stays as it was left (gh-354)', opts, async (t) => {
+  const at = await site(t);
+  const page = await livePage(t, 'The dog.\n', { keys: `beside: ${at}/\n`, size: { width: 1000, height: 700 } });
+  const width = async () => Math.round((await page.locator('.rv-beside').boundingBox()).width);
+  const by = (name) => page.getByRole('button', { name: `Make the site ${name}` });
+  assert.equal(await width(), 500);
+  await by('wider').click();
+  assert.equal(await width(), 600);
+  for (let i = 0; i < 5; i++) await by('narrower').press('Enter');
+  assert.equal(await width(), 250, 'no narrower than a quarter');
+  assert.equal(await by('narrower').getAttribute('aria-disabled'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.title), 'Make the site narrower', 'the keyboard stays');
+  // At its narrowest, all of its buttons are still in it.
+  const pane = await page.locator('.rv-beside').boundingBox();
+  for (const b of [by('wider'), by('narrower'), page.locator('.rv-beside-out'), page.locator('.rv-beside-hide')]) {
+    const box = await b.boundingBox();
+    assert.ok(box.x >= pane.x && box.x + box.width <= pane.x + pane.width);
+  }
+  await page.reload();
+  assert.equal(await width(), 250);
+});
