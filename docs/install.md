@@ -45,8 +45,8 @@ tab. `--port` asks for one port exactly.
 ## Options
 
 ```console
-$ reader [dir] [--port 8734] [--frame-port 8735] [--no-browser] [--open <file>] [--day-starts 04:00]
-         [--host <address>] [--allow-host <name>]... [--review-host <name>]... [--tailscale]
+$ reader [dir] [--port 8734] [--frame-port 8735] [--live-port 8736] [--no-browser] [--open <file>] [--day-starts 04:00]
+         [--host <address>] [--allow-host <name>]... [--live-url <url>] [--tailscale]
 $ reader export <file>... [--out <file>] [--no-draw]
 $ reader --version
 ```
@@ -64,6 +64,9 @@ the browser can have that name, and else on a second port, `--frame-port`,
 by default the one after the app's (or any free one, if that's taken).
 Safari, and a browser on another device, use the second port, so a firewall
 or a container that lets the first through has to let the second through too.
+
+[Live pages](exporting.md#a-live-review-page) are on a third port, `--live-port`, by default two after the app's (or any free one, if that's taken).
+Nothing else is there, so it's the one to [let others reach](#only-your-live-pages).
 
 `reader export` saves documents as HTML; see [Export and print](exporting.md).
 
@@ -88,19 +91,6 @@ the machine can read and write `dir`, so the network is the boundary. Keep
 it to one you trust, such as a tailnet, or put a proxy that signs people in
 in front of it.
 
-A reviewer you send a [review copy](exporting.md#sent-straight-back) to
-needs to reach only where it sends their review back, not your files.
-`--review-host` names what they reach this machine by: a request addressed
-to that name reaches that one address and nothing else in reader, and is
-refused everywhere else as a name not given is. It may be an origin instead,
-`https://review.example.com`, for a proxy in front of reader that passes on
-the name it was asked by. It can't be a loopback name, or one given to
-`--allow-host` or answered to by `--host` or `--tailscale`: those reach all
-of reader, its review endpoint too, as they always have. A copy sent from a
-reader with a `--review-host` sends its review to the first one; without,
-to the name you have reader open by, or else the first other name it
-answers to.
-
 If this machine is on a tailnet, `--tailscale` does that for you without
 listening anywhere but `127.0.0.1`:
 
@@ -108,7 +98,7 @@ listening anywhere but `127.0.0.1`:
 $ reader --tailscale
 ```
 
-It serves both ports, the app's and the preview's, on the tailnet with
+It serves all three ports, the app's, the preview's and live pages', on the tailnet with
 `tailscale serve`, at the same numbers, answers to the tailnet's names for
 this machine, and prints the address to open there, like
 `http://my-mac.tail1234.ts.net:8734/`. When reader stops it takes them off
@@ -116,3 +106,25 @@ the tailnet again, and a port already served to reader's, as by an earlier
 `tailscale serve` of your own, it leaves alone. It needs the `tailscale`
 command and the machine connected, and as above, anyone on the tailnet can
 read and write `dir`.
+
+## Only your live pages
+
+Someone you send a [live page](exporting.md#a-live-review-page) or a [review copy](exporting.md#sent-straight-back) needs to reach only the live port, 8736, not your files.
+Let that port out by itself, and leave the others where they are, on `127.0.0.1`.
+
+Tailscale Funnel, for one, puts it on the web:
+
+```console
+$ tailscale funnel --bg 8736
+$ reader ~/stories --live-port 8736 --live-url https://my-mac.tail1234.ts.net
+```
+
+`--live-url` is the address others reach the port at, which reader can't work out for itself, for the links it makes: what **Copy link** copies, and where a review copy sends its review.
+It lets no one in.
+`--live-port` holds reader to that port, so that another reader running doesn't move it to the next one free.
+`tailscale funnel --https=443 off` takes the port off the web again.
+
+A proxy of your own works the same way: pass `https://review.example.com` on to `127.0.0.1:8736`, and give reader `--live-url https://review.example.com`.
+Have it add the address each request came from to `X-Forwarded-For`, as most do and Tailscale does, so that reader can refuse someone guessing at keys without refusing everyone.
+
+Whoever has a live page's link can open it and write on it, as its `mode:` allows; without a link, there's nothing on that port to find.

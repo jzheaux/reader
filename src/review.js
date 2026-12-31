@@ -131,7 +131,7 @@ export async function reviewPage(content, { id, file, reviewers }, src, { drawn,
   const copy = { copy: id, file, reviewers: as == null ? reviewers : reviewers.filter((r) => r.alias === as), ...(as != null && { as }), name: stem, modes, ...(beside && { beside }), reads, drawn: drawn ?? null, images: inlined, ...(send && { send }), ...(live && { live }) };
   const scripts = [{ text: preview }, { text: `window.ReviewCopy = ${json(copy)};\n` }, { text: page }];
   // It reaches the one address it sends to, if any, and nothing else.
-  const add = { ...(send && { connect: [send.url] }), ...(beside && { frame: [new URL(beside).origin] }) };
+  const add = { ...(send && { connect: [/^https?:/.test(send.url) ? send.url : "'self'"] }), ...(beside && { frame: [new URL(beside).origin] }) };
   const { html } = exportHtml(sending, file, { ...options, scripts, ...(Object.keys(add).length && { policy: add }) });
   return { name: `${stem}.review.html`, html };
 }
@@ -440,7 +440,7 @@ export function createReviews(content) {
 
     /**
      * The live page `id`, drawn from its branch as it is now, sending to
-     * `send`, the address of the door its asides come back by: `{ html }`,
+     * `send`, the address its asides are sent to, which may be relative to the page's own: `{ html }`,
      * or null when it isn't served. With `as`, a reviewer's alias, it's their
      * page: nobody is asked who's reviewing.
      */
@@ -479,8 +479,9 @@ export function createReviews(content) {
      * Exports `file`, a branch in a review mode, as a review copy:
      * `{ copy, name, html }`. Who reviews it is one of the reviewers it
      * declares but `writer`, picked on the page when there are several.
-     * With `send`, the address a review may be sent back to (#69), the page
-     * sends it there, with a token made for this copy alone.
+     * With `send`, which gives the address a review may be sent back to by
+     * the copy's id (#69), the page sends it there, with a token made for
+     * this copy alone.
      */
     async exportCopy(file, { drawn, send, writer = '' } = {}) {
       if (!DOC_EXTS.has(path.posix.extname(String(file)).toLowerCase())) throw new PathError(`not a document: ${file}`);
@@ -494,8 +495,8 @@ export function createReviews(content) {
       let to = null;
       if (send) {
         const token = crypto.randomBytes(32).toString('base64url');
-        to = { url: send, token };
-        Object.assign(record, { send, tokenHash: hash(token) });
+        to = { url: send(id), token };
+        Object.assign(record, { send: to.url, tokenHash: hash(token) });
       }
       const { name, html } = await reviewPage(content, record, text, { drawn, send: to });
       writeRecord(record);
@@ -572,6 +573,14 @@ export function createReviews(content) {
       return { copy: id, open: false };
     },
 
+    /** Whether `token` is the one the copy `id` was issued with, whatever has come of the copy since. */
+    holds(id, token) {
+      const record = readRecord(id);
+      const given = typeof token === 'string' && TOKEN.test(token) ? Buffer.from(hash(token), 'hex') : null;
+      const kept = record?.tokenHash ? Buffer.from(record.tokenHash, 'hex') : null;
+      return Boolean(given && kept) && given.length === kept.length && crypto.timingSafeEqual(given, kept);
+    },
+
     /**
      * Takes `review`, `{ copy, changes }`, sent back from the copy's page
      * (#69) with `token`: refused, 403, unless that's the token the copy
@@ -582,12 +591,8 @@ export function createReviews(content) {
      * it's from is known.
      */
     receive(review, token, { now = Date.now(), as = null } = {}) {
-      const record = readRecord(review?.copy);
-      const given = typeof token === 'string' && TOKEN.test(token) ? Buffer.from(hash(token), 'hex') : null;
-      const kept = record?.tokenHash ? Buffer.from(record.tokenHash, 'hex') : null;
-      if (!given || !kept || given.length !== kept.length || !crypto.timingSafeEqual(given, kept)) {
-        throw forbidden('This reader takes no review of that copy with that token');
-      }
+      if (!reviews.holds(review?.copy, token)) throw forbidden('This reader takes no review of that copy with that token');
+      const record = readRecord(review.copy);
       if (record.kind === 'live') return landLive(record, review, now, as);
       if (!record.open && !record.merged) throw forbidden('The writer has closed this copy: it takes no more reviews');
       const { Refused } = asides();

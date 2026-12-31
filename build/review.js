@@ -42,7 +42,7 @@
  * with nothing more to write or send.
  *
  * A live page (`copy.live`, `{ base, until, closed }`), served by reader at
- * `/r/<id>`, is drawn from the branch as it is, and sends each aside as it's
+ * `/live/<id>`, is drawn from the branch as it is, and sends each aside as it's
  * written, with the text it was drawn from, `base`; there's no Send back. One
  * that couldn't be sent is kept here, and sent with the next, or by Send
  * again, or, once the page has been drawn again from a newer text, as soon

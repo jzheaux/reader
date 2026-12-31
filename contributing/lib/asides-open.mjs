@@ -1,7 +1,9 @@
 // What's waiting for the AI in a review folder: each `~#` aside whose thread
 // doesn't end in the AI's `~~c` reply; each reply of the AI's written `~c`, an aside of
 // its own, which closing the thread doesn't close, to be made `~~c`; and each retro card,
-// answer or vote not the AI's with no `A (<ai>):` after it in its block. Shared by
+// answer or vote not the AI's with no `A (<ai>):` after it in its block. In a second
+// reviewer's branch of an item, gh-N/review.<name>.md, each signed aside not the AI's
+// waits as `~#` does, but one its review.md has too is only counted there. Shared by
 // send-watch.mjs and review-close.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +23,16 @@ export function files(dir) {
   return out;
 }
 
+/** The review.md that a second reviewer's file, `review.<name>.md`, is a branch of, or null for any other file. */
+function branchOf(f) {
+  return /^review\.[^.]+\.md$/.test(path.basename(f)) ? path.join(path.dirname(f), 'review.md') : null;
+}
+
+// Whose asides wait on the AI, as the aliases after `~`, or a reply's `~~`: the
+// contributor's alone, or, in a second reviewer's branch, any without the AI's `c`.
+const CONTRIBUTOR = '#(?=\\s|$)';
+const ANYONE = '[^\\s\\[~c]{1,4}(?=\\s|\\[|$)';
+
 export function open(root, dir = root, { ai } = config()) {
   const found = [];
   const mine = new RegExp(`\\(${literal(ai)}\\)`);
@@ -36,11 +48,20 @@ export function open(root, dir = root, { ai } = config()) {
     // A try file may show an aside as a sample, so only an aside signed by the contributor alone is theirs.
     // `~# [x]` closes its thread, as gh-199 will: it, and their asides before it under the
     // same line, wait on no one. A plain `~#` after it starts a new one.
-    const closes = (s) => /^\s*~#\s+\[[xX]\]/.test(s);
+    const main = branchOf(f);
+    const who = main ? ANYONE : CONTRIBUTOR;
+    const aside = new RegExp(`^\\s*~(${who})`);
+    const reply = new RegExp(`^\\s*~~${who}`);
+    const closed = new RegExp(`^\\s*~${who}(\\[[^\\]]*\\])?\\s+\\[[xX]\\]`);
+    const closes = (s) => closed.test(s);
+    // What the branch came with waits in the file it's of, not twice.
+    const had = new Set(main && fs.existsSync(main) ? fs.readFileSync(main, 'utf8').split('\n').map((l) => l.trim()) : []);
     lines.forEach((l, i) => {
-      if (fenced[i] || !/^\s*~#(\s|$)/.test(l) || closes(l)) return;
+      const by = !fenced[i] && aside.exec(l)?.[1];
+      if (!by || closes(l) || had.has(l.trim())) return;
       // An aside's next lines start with its mark too (gh-305): one aside, waiting once.
-      if (i > 0 && /^\s*~#(\s|$)/.test(lines[i - 1]) && !fenced[i - 1]) return;
+      // One that names its words, `~r[words]`, starts another.
+      if (i > 0 && !fenced[i - 1] && aside.exec(lines[i - 1])?.[1] === by && !l.trim().startsWith(`~${by}[`)) return;
       let answered = false;
       let unthreaded = null;
       // to the end of its paragraph: an aside can go onto a line of its own (a code sample)
@@ -54,7 +75,7 @@ export function open(root, dir = root, { ai } = config()) {
         else if (/^\s*~c\b/.test(lines[j])) {
           answered = true;
           unthreaded ??= j;
-        } else if (/^\s*~~#(\s|$)/.test(lines[j])) answered = false;
+        } else if (reply.test(lines[j])) answered = false;
         else if (!/^\s*~/.test(lines[j]) && !/^\s*(`|\s)/.test(lines[j])) break;
       }
       if (!answered) found.push({ key: `${f}\u0000${l.trim()}`, at: where(root, f, i), text: l.trim() });

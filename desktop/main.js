@@ -11,7 +11,7 @@
 import { app, BrowserWindow, Menu, dialog, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer, listenFrames } from '../src/server.js';
+import { createServer, listenFrames, listenLive } from '../src/server.js';
 import { load, save, ports, remember, forget } from './folders.js';
 
 const DOCS = 'https://jzheaux.github.io/reader/';
@@ -90,6 +90,8 @@ async function openFolder(dir) {
     // Electron, as Chromium, takes as this machine; their second port is
     // only where the name can't be had, so any free one does.
     await listenFrames(made);
+    // Live pages', which opens on this machine only.
+    await listenLive(made);
   } catch (err) {
     if (server.listening) server.close();
     dialog.showErrorBox('Reader', `Couldn't open ${dir}: ${err.message}`);

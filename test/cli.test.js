@@ -131,6 +131,12 @@ test('an argument it doesn\'t know is refused, saying which', () => {
     [['--day-starts'], /--day-starts must be a time like 04:00/],
     [['--day-starts=25:00'], /--day-starts must be a time like 04:00/],
     [['--port', '9000', '--frame-port=9000'], /--port and --frame-port must differ/],
+    [['--live-port', 'x'], /--live-port must be a number/],
+    [['--port', '9000', '--live-port=9000'], /--port and --live-port must differ/],
+    [['--frame-port', '9000', '--live-port', '9000'], /--frame-port and --live-port must differ/],
+    [['--live-url', 'review.example.com'], /--live-url must be an address like https:\/\/review\.example\.com, not review\.example\.com/],
+    [['--live-url'], /--live-url must be an address/],
+    [['--review-host', 'x'], /unknown option --review-host/],
     [[path.join(root, 'a.md')], /not a directory: .*a\.md/],
     [[path.join(root, 'missing')], /not a directory: .*missing/],
   ];
@@ -237,6 +243,38 @@ test('a --frame-port given that is busy is refused; the one after the app\'s, wh
   }
 });
 
+test('the live port is two after the app\'s, or the one asked for, and has live pages and nothing else (gh-326)', async () => {
+  const held = await hold(0);
+  const { port: free } = held.address();
+  held.close();
+  const liveAt = (out) => Number(/live pages, and nothing else, are on port (\d+)/.exec(out)[1]);
+  const portOf = (out) => Number(/http:\/\/127\.0\.0\.1:(\d+)\//.exec(out)[1]);
+  const asked = await startAll(process.env, '--port', '0', '--live-port', String(free), '--live-url', 'https://review.example.com');
+  try {
+    assert.equal(liveAt(asked.out), free);
+    assert.match(asked.out, /, reached at https:\/\/review\.example\.com$/m);
+    assert.equal((await fetch(`http://127.0.0.1:${free}/`)).status, 403);
+    assert.equal((await fetch(`http://127.0.0.1:${free}/live/AAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
+  } finally {
+    await asked.stop();
+  }
+  // The port after the app's, asked for as live pages', isn't taken by the frames.
+  const beside = await startAll(process.env, '--port', String(free), '--live-port', String(free + 1));
+  try {
+    assert.equal(liveAt(beside.out), free + 1);
+    assert.notEqual(Number(new URL((await framesAt(`http://127.0.0.1:${free}/`)).port).port), free + 1);
+  } finally {
+    await beside.stop();
+  }
+  const plain = await startAll(process.env, '--port', String(free));
+  try {
+    assert.equal(portOf(plain.out), free);
+    assert.equal(liveAt(plain.out), free + 2);
+  } finally {
+    await plain.stop();
+  }
+});
+
 /**
  * A stand-in for the tailscale command, first on PATH, that answers as a
  * connected machine with `served` already on its tailnet and writes down
@@ -277,7 +315,7 @@ function startAll(env, ...args) {
   });
 }
 
-test('--tailscale serves both ports on the tailnet, answers to its names, and takes them off when stopped', { skip: FAKE_TAILSCALE }, async () => {
+test('--tailscale serves all three ports on the tailnet, answers to its names, and takes them off when stopped', { skip: FAKE_TAILSCALE }, async () => {
   const { PATH, log } = fakeTailscale();
   const { out, stop } = await startAll({ ...process.env, PATH }, '--tailscale', '--port', '0', '--frame-port', '0');
   const port = /http:\/\/127\.0\.0\.1:(\d+)\//.exec(out)[1];
@@ -296,13 +334,16 @@ test('--tailscale serves both ports on the tailnet, answers to its names, and ta
     await stop();
   }
   const asked = fs.readFileSync(log, 'utf8').trim().split('\n');
-  const frames = /^serve --bg --http=(\d+) /.exec(asked[1])?.[1];
-  assert.notEqual(frames, port);
+  const [frames, live] = [1, 2].map((i) => /^serve --bg --http=(\d+) /.exec(asked[i])?.[1]);
+  assert.equal(new Set([port, frames, live]).size, 3);
+  assert.equal(live, /live pages, and nothing else, are on port (\d+)/.exec(out)[1]);
   assert.deepEqual(asked, [
     `serve --bg --http=${port} http://127.0.0.1:${port}`,
     `serve --bg --http=${frames} http://127.0.0.1:${frames}`,
+    `serve --bg --http=${live} http://127.0.0.1:${live}`,
     `serve --http=${port} off`,
     `serve --http=${frames} off`,
+    `serve --http=${live} off`,
   ]);
 });
 
