@@ -52,6 +52,17 @@ test('a browser or a theme it doesn\'t know is refused, naming what it does', (t
   assert.equal(browse(file, stepsFile, '--zoom', '9', '--plan').status, 2, '--zoom is from 1 to 4');
 });
 
+test('a resize takes a width and a height, and anything else is refused before it starts', (t) => {
+  const { file, stepsFile } = steps(t, [{ resize: [390, 508] }]);
+  assert.match(browse(file, stepsFile, '--plan').out, /^step {2}1 resize \[390,508\] in the app$/m);
+  for (const size of [390, [390], [390, '508'], [390, 0], [390, 508, 1]]) {
+    const odd = steps(t, [{ resize: size }]);
+    const r = browse(odd.file, odd.stepsFile, '--plan');
+    assert.equal(r.status, 2, JSON.stringify(size));
+    assert.match(r.out, /^step 1 resizes to .*, not \[width, height\] in whole pixels$/m);
+  }
+});
+
 test('one browser is one run, Chromium unless it\'s named', (t) => {
   const { file, stepsFile } = steps(t, [{ click: '#x' }]);
   assert.deepEqual(browse(file, stepsFile, '--plan').lines.filter((l) => /^(run|skip)/.test(l)), ['run   Chromium']);
@@ -106,7 +117,7 @@ test('each step acts in the app, the page\'s frame with "frame": true, or the fr
 
 test('a step naming no action, or two, stops it before anything starts', (t) => {
   for (const [list, said] of [
-    [[{ click: '#x' }, { frame: true }], /^step 2 names no action; each is one of work, click, tap, drag, type, press, wait, until, eval, console, shot, sleep$/m],
+    [[{ click: '#x' }, { frame: true }], /^step 2 names no action; each is one of work, click, tap, drag, type, press, wait, until, eval, console, shot, resize, sleep$/m],
     [[{ click: '#x', eval: '1' }], /^step 1 names more than one action, click and eval;/m],
   ]) {
     const { file, stepsFile } = steps(t, list);

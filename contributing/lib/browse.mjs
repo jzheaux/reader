@@ -70,6 +70,8 @@
 //   { "eval": "document.querySelectorAll('.done').length", "frame": true }  prints it
 //   { "console": true }                       the console's errors since the last, from the app and its frames (not Safari)
 //   { "shot": "after-drag" }                  <out>/<browser>[-phone][-zoom2][-forced]-<name>.png
+//   { "resize": [390, 508] }                  the page's width and height from here on, as a
+//      phone's keyboard makes it shorter; Safari's window goes no narrower than it allows, and it says so
 //   { "sleep": 300 }
 // Each step may also have "timeout" in ms. It stops at the first step that fails,
 // takes a shot named failed, and exits 1.
@@ -163,12 +165,16 @@ if (!spec.steps) {
   process.exit(2);
 }
 const steps = spec.steps;
-const ACTIONS = ['work', 'click', 'tap', 'drag', 'type', 'press', 'wait', 'until', 'eval', 'console', 'shot', 'sleep'];
+const ACTIONS = ['work', 'click', 'tap', 'drag', 'type', 'press', 'wait', 'until', 'eval', 'console', 'shot', 'resize', 'sleep'];
 // Each step names one action, checked before anything starts.
 for (const [i, s] of steps.entries()) {
   const acts = ACTIONS.filter((a) => s && typeof s === 'object' && a in s);
   if (acts.length !== 1) {
     console.error(`step ${i + 1} ${acts.length ? `names more than one action, ${acts.join(' and ')}` : 'names no action'}; each is one of ${ACTIONS.join(', ')}`);
+    process.exit(2);
+  }
+  if (acts[0] === 'resize' && !(Array.isArray(s.resize) && s.resize.length === 2 && s.resize.every((n) => Number.isInteger(n) && n > 0))) {
+    console.error(`step ${i + 1} resizes to ${JSON.stringify(s.resize)}, not [width, height] in whole pixels`);
     process.exit(2);
   }
 }
@@ -550,6 +556,7 @@ async function playwright(url) {
       errors = [];
       return `${said.length} errors${said.length ? `, the first: ${said.slice(0, 3).join(' | ')}` : ''}`;
     },
+    async resize({ resize: [width, height] }) { await page.setViewportSize({ width, height }); },
     async shot(name) {
       const to = path.join(opt.out, `${label}-${name}.png`);
       await page.screenshot({ path: to });
@@ -725,6 +732,14 @@ async function safari(url) {
     async until(s) { await poll(s, s.until); },
     async eval(s) { return JSON.stringify(await script(s, `return (${s.eval})`)); },
     async console() { throw new Error("the console is read through Playwright's browsers, not Safari's driver"); },
+    // The driver sizes the window, so what's round the page is added on.
+    async resize({ resize: [width, height] }) {
+      const room = () => script({}, 'return [innerWidth, innerHeight, outerWidth, outerHeight]');
+      const [w, h, ow, oh] = await room();
+      await call('POST', `${s0}/window/rect`, { width: width + ow - w, height: height + oh - h });
+      const [nw, nh] = await room();
+      return nw === width && nh === height ? '' : `${nw} by ${nh}, as near as Safari's window goes`;
+    },
     async shot(name) {
       const to = path.join(opt.out, `${label}-${name}.png`);
       fs.writeFileSync(to, Buffer.from(await call('GET', `${s0}/screenshot`, null, 15000), 'base64'));
