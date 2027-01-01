@@ -226,7 +226,10 @@ the quick brown fox jumped over the lazy dog
 :::
 
 The words are looked for in the line the aside is under, then in the rest
-of that paragraph, or, after a blank, the paragraph before. Whole words
+of that paragraph, or, after a blank, the paragraph before. Under a table
+row, they're also looked for in the cells of that row, left to right, and
+`#2` counts their places across the cells; words not in the row
+still show as not found. Whole words
 only; `[the#2]` is the second `the`. Braces after them override the
 topic's style (`~a[quick]{highlight}`). Several asides can name the same
 words, each with its own line, and the aside opens with the words it named,
@@ -234,6 +237,29 @@ for when the line can't be seen: on a page too narrow for the margin, or
 exported, where nothing draws it. Words not found show there with a `?`.
 The writer's own aside can name words too (`~[quick]`), and one with
 nothing after the brackets just marks them.
+
+::: tabs
++++ Source
+```markdown
+-----
+topic c: composer, circle
+-----
+
+| Work | By |
+|---|---|
+| The Lark Ascending | its composer |
+~c[composer] Which one?
+```
++++ Rendered
+-----
+topic c: composer, circle
+-----
+
+| Work | By |
+|---|---|
+| The Lark Ascending | its composer |
+~c[composer] Which one?
+:::
 
 Words can be marked in the text as well, with or without an aside, as a
 style is set (see [Styling text](text.md)): `[the lazy dog]{l}` in topic

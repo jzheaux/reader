@@ -73,13 +73,17 @@ function choose(state, asides) {
     const found = { aside, span: null, color };
     out.push(found);
     const block = lastBlockBefore(tokens, aside.anchor, { into: true });
-    const inline = block && tokens[tokens.indexOf(block) + 1];
-    if (inline?.type !== 'inline' || !inline.children) continue;
+    const at = block ? tokens.indexOf(block) : -1;
+    const cells = block?.type === 'tr_open'
+      ? tokens.slice(at + 1, closeOf(tokens, at)).filter((t) => t.type === 'inline' && t.children)
+      : null;
+    const inline = cells ? null : block && tokens[at + 1];
+    if (!cells && (inline?.type !== 'inline' || !inline.children)) continue;
 
     const { text, nth } = aside.select;
-    const all = occurrences(inline, text);
-    const line = aside.within ? aside.anchor - 1 - inline.map[0] : null;
-    const here = all.filter((o) => o.line === line);
+    const all = cells ? cells.flatMap((cell) => occurrences(cell, text)) : occurrences(inline, text);
+    const line = aside.within && inline?.map ? aside.anchor - 1 - inline.map[0] : null;
+    const here = cells ? all : all.filter((o) => o.line === line);
     const o = (here.length ? here : all)[nth - 1];
     if (!o) continue;
     if (o.span) {
