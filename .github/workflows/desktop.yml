@@ -73,6 +73,16 @@ jobs:
       - run: npx electron-builder ${{ matrix.args }} --publish never
         working-directory: desktop
 
+      # For the platform it's built on: what esbuild is for another can't run here.
+      - name: Make a review copy from what's in the app
+        run: |
+          case "$RUNNER_OS" in
+            macOS) app=desktop/dist/mac-arm64/Reader.app/Contents/Resources/app ;;
+            Windows) app=desktop/dist/win-unpacked/resources/app ;;
+            *) app=desktop/dist/linux-unpacked/resources/app ;;
+          esac
+          node scripts/check-shipped.js "$app"
+
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}

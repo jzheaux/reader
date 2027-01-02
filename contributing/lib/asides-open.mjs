@@ -46,7 +46,7 @@ export function open(root, dir = root, { ai } = config()) {
       return fence;
     });
     // A try file may show an aside as a sample, so only an aside signed by the contributor alone is theirs.
-    // `~# [x]` closes its thread, as gh-199 will: it, and their asides before it under the
+    // `~# [x]` closes its thread, as gh-199 does: it, and their asides before it under the
     // same line, wait on no one. A plain `~#` after it starts a new one.
     const main = branchOf(f);
     const who = main ? ANYONE : CONTRIBUTOR;

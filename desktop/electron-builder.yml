@@ -16,8 +16,14 @@ extraMetadata:
   author:
     name: Josh Cummings
   homepage: https://jzheaux.github.io/reader/
+# As files, not one asar: esbuild, which makes the scripts a review copy and
+# a live page run, reads reader's own from the disk, and is itself run from it.
+asar: false
+# Puts esbuild in, for the platform each installer is for.
+afterPack: ./esbuild.js
 files:
   - package.json
+  - build/**
   - src/**
   - static/**
   - features/**

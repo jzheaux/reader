@@ -42,6 +42,7 @@ The page keeps their asides and answers if it's closed.
 
 **Send back** is pressed once.
 It saves a new copy of the page, `story.draft.maria.review.html`, with their asides and answers written into it, for them to send you.
+The page says it's saved, not sent, and which file to send you, for as long as they keep it.
 **Import**, beside New in the file list, takes that file and puts their asides into the branch, each under the line it was under, found by its text, so you can already be working in the branch, and their answers on the lines they answered, found so too.
 An aside of theirs that the copy came with, and that they changed or deleted on it, is changed or deleted in the branch.
 Nothing else in the file is read: it isn't opened or run.
@@ -52,7 +53,7 @@ A deck can't be sent for review yet.
 
 When you're done with the branch, **Merge** on its row (beside the star) writes it as the main version, without its `::: unmerged` blocks, `branch-of` or `mode`, and moves the branch to the trash.
 If the main version has changed since you branched, the two are merged line by line, as git merges: changes to different lines are both kept.
-If you both changed the same lines, it's refused, naming them, and the branch stays.
+If you both changed the same lines, it's refused, naming them, and the branch stays: make them the same in both, then merge again.
 
 ### What it's about, beside it
 
@@ -70,8 +71,9 @@ The byline links to it, wherever the document is read.
 On the copy, and on a [live page](#a-live-review-page), it's shown in a frame beside the document, so the reviewer needn't go back and forth between them.
 A link in the document to the same site opens there, rather than in a tab of its own; with a key held, or to anywhere else, a link opens as it always does.
 The frame says where it is, opens in a tab of its own with **Open in a new tab**, and is hidden with **Hide**, and shown again with **Show the site** in the bar.
-Its edge is dragged, or moved with the arrow keys, to make it wider or narrower, and the page remembers both.
-On a narrow window, as a phone's, it isn't shown at first, and takes the whole window when it is.
+Its edge is dragged, or moved with the arrow keys, to make it wider or narrower; two buttons at its top, an arrow each way, do it a step at a time.
+The page remembers how wide it was, and whether it was hidden.
+On a narrow window, as a phone's, it isn't shown at first, and takes the whole window when it is, until it's hidden.
 
 Only an address on the web, `http:` or `https:`, is one; the page may frame that site and no other.
 A site that won't be framed shows nothing there, so **Open in a new tab** is always at hand.
@@ -93,7 +95,7 @@ A copy exported with reader on this machine alone sends nothing anywhere: it sav
 If the page can't reach your reader from where the reviewer is, or your reader doesn't take the review, it saves the new copy instead and says which it did.
 A browser may ask the reviewer first whether the page may reach a device on their network.
 
-The row of a branch a review came back to says **review in** until you open it.
+The row of a branch a review came back to has a dot at the end of its name until you open it.
 
 Each copy carries a key of its own, which works once, and until the copy's closed or its branch merged.
 The copy can reach that one address and nothing else, and your reader takes only a review from it: of a copy still open, with that copy's key, and of so many asides.
@@ -121,6 +123,7 @@ Each aside they write, and each box they tick or field they fill in, goes into t
 A page shared by several reviewers is worked on together: the last to answer a line has it.
 An aside of theirs they change or delete is changed or deleted in the branch as soon, unless you've changed it since, or replied to one they delete: then the page says so, and puts it back.
 One that can't be sent is kept in their browser, says so, and goes with their next, by **Send again**, or when they open the page again.
+One your reader won't take, as you've since changed the line it's about, say, holds up none of the others: its words are kept in their browser too, and shown at the end of the page with why, to copy and write again, till they delete them.
 A page takes 120 sends a minute from everyone on it together, enough for ten people each ticking a box every five seconds; past that, one waits as one that can't be sent does.
 A branch with an `open-until:` that has passed is shown as a record, with nothing more to write.
 
@@ -140,6 +143,7 @@ $ reader-review deploy
 
 A branch for several reviewers is on each one's list, and they write on it together, each signed by their own link.
 What they write comes back by **Import**, below, as often as you like: each time, only what's new goes into the branch.
+An older download picked after a newer one has nothing new, so it's safe to pick several of them, in any order.
 
 ## Importing several at once
 
@@ -167,8 +171,10 @@ On paper, every tab of a `tabs` block shows, one after another.
 
 ## From the command line
 
-`reader export` does the same from the command line, saving each document
-beside itself as `<name>.html`, or to `--out` when there's one:
+`reader export` saves each document as [one HTML file](#one-html-file) from the
+command line, beside itself as `<name>.html`, or to `--out` when there's one.
+A branch for a reviewer is saved as a page to read too; its review copy is
+made by the export icon on its row.
 
 ```console
 $ reader export presentation.md

@@ -30,6 +30,7 @@
  *   timeIn(text);                          // seconds its time: says it takes, or null
  *   aboutTime(seconds);                    // 'About 45 minutes', as its byline says it
  *   merge(base, ours, theirs);             // { text, conflicts }, line by line
+ *   shortHash(text);                       // '1a2b3c4d5e6f', which stands for a text, as in branch-of:
  */
 
 export { createContent } from '../src/content.js';

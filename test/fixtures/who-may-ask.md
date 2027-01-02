@@ -28,7 +28,6 @@ A live page isn't here: its address is let through to a 404, as any the app does
 | `POST /api/slides` | yes | - | - | - | - | - | - | - |
 | `PUT /api/file` | yes | - | - | - | - | - | - | - |
 | `POST /api/export` | yes | - | - | - | - | - | - | - |
-| `POST /api/review-copy/close` | yes | - | - | - | - | - | - | - |
 | `POST /api/import` | yes | - | - | - | - | - | - | - |
 | `POST /api/merge` | yes | - | - | - | - | - | - | - |
 | `POST /api/new` | yes | - | - | - | - | - | - | - |

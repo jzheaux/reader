@@ -93,9 +93,10 @@ async function renderPage({ resetScroll = false } = {}) {
   if (state.current?.type !== 'md') return;
   const seq = ++state.renderSeq;
   const path = state.current.path;
+  const text = el.editor.value;
   let out;
   try {
-    out = await api('POST', '/api/render', { text: el.editor.value, path, pages: state.working });
+    out = await api('POST', '/api/render', { text, path, pages: state.working });
   } catch (err) {
     return toast(`render: ${err.message}`, true);
   }
@@ -117,7 +118,7 @@ async function renderPage({ resetScroll = false } = {}) {
     title: out.title,
     base: baseFor(path),
     resetScroll,
-    lines: el.editor.value.split('\n').length,
+    lines: text.split('\n').length,
     working: state.working,
     // when the day starts, for what the page says today is
     dayStarts: state.dayStarts,
@@ -125,9 +126,10 @@ async function renderPage({ resetScroll = false } = {}) {
     dark: Theme.dark(),
     // how the page is set to be seen, as the address says (address.js)
     address: paramsFor(path),
-    // the file as the editor holds it, and who's writing, for an aside
-    // written from the page (features/asides, gh-320)
-    source: el.editor.value,
+    // the file as the editor held it when this was asked for, so the page's
+    // lines are its lines, and who's writing, for an aside written from the
+    // page (features/asides, gh-320)
+    source: text,
     writer: state.writer,
   });
   // What's above may have grown or shrunk; put the page back level.

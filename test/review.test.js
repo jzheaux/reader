@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createContent } from '../src/content.js';
-import { createReviews, slug, reviewerFor } from '../src/review.js';
+import { createReviews, slug, reviewerFor, reviewersOf } from '../src/review.js';
+import { openThreads } from '../src/threads.js';
 import { mergeInto } from '../src/merge.js';
 import { createServer } from '../src/server.js';
 import { readAsides } from 'reader/asides';
@@ -136,6 +137,23 @@ test('only a branch in a review mode with a reviewer besides the writer is expor
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the writer\'s comments in a file the page reads, such as a puzzle\'s board, aren\'t sent with a copy or a live page', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting\n', 'mode: commenting\nlive-until: 2099-01-01\n').replace('The end.', '```maze one.maze\n```\n\nThe end.'));
+    fs.writeFileSync(path.join(dir, 'one.maze'), '#####\n#A B#\n#####\n<!-- too easy for Maria -->\n');
+    const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    const live = await r.livePage(r.liveLink('story.draft.md', { writer: 'Josh' }).id, { send: 'x', writer: 'Josh' });
+    for (const page of [html, live.html]) {
+      assert.ok(page.includes('#A B#'), 'the board is');
+      assert.ok(!page.includes('too easy for Maria'));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the copy's policy runs only its own scripts and reaches nothing", async () => {
   const { html } = await copyOf();
   const csp = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1].replace(/&#39;/g, "'");
@@ -200,6 +218,24 @@ test('the copy refuses, in the composer, an aside it couldn\'t send back', async
   await p.write('See <b>this</b>');
   assert.ok(p.$('div.gm-composer'), 'still open');
   assert.match(p.$('.gm-compose-error').textContent, /HTML/);
+  assert.notEqual(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'there\'s more to write');
+});
+
+test('a second aside about a line is refused by what\'s there, not by a line number the copy doesn\'t show', async () => {
+  const { html } = await copyOf();
+  const p = await open(html);
+  p.beside(at('The end.'));
+  await p.write('First.');
+  p.beside(at('The end.'));
+  await p.write('Second.');
+  assert.equal(p.$('.gm-compose-error').textContent, 'You already have an aside about this line: press it to add to it');
+  const mine = () => p.$$('.gm-aside-cell[data-thread]').find((c) => /Is this too much/.test(c.textContent));
+  p.window.document.querySelector('.gm-composer textarea').dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  for (const text of ['One.', 'Two.']) {
+    p.click(mine().querySelector('.gm-reply-add'));
+    await p.write(text);
+  }
+  assert.equal(p.$('.gm-compose-error').textContent, 'You already have a reply at the end of this thread: press it to add to it');
 });
 
 /** Maria's review, written in the copy and sent back as a new copy: its page, and the HTML saved. */
@@ -224,9 +260,12 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   const read = readAsides(carried.src);
   assert.ok(read.some((a) => a.text === 'Which lane?' && a.by.who.alias === 'm' && a.box && !a.box.checked));
   assert.deepEqual(read.find((a) => a.text === 'Is this too much?').replies.map((r) => r.text), ['A little, yes.']);
-  // Done: no more to send, here or on a reload.
+  // Done: no more to write, here or on a reload; but it's only saved, and says so.
+  const says = /^Reviewed as Maria\. 2 asides, saved on .* as story\.draft\.maria\.review\.html: send that file to the writer\.$/;
   assert.equal(p.$('.rv-send').disabled, true);
-  assert.equal(p.$('.rv-send').textContent, 'Sent');
+  assert.equal(p.$('.rv-send').textContent, 'Saved');
+  assert.match(p.$('.rv-said').textContent, /^Saved this copy.*send that file to the writer\.$/);
+  assert.equal(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'nor told to write beside any line');
   await assert.rejects(Promise.resolve().then(() => {
     p.beside(at('The end.'));
     if (!p.$('div.gm-composer')) throw new Error('no composer');
@@ -234,14 +273,61 @@ test('Send back, with nowhere to send, saves a new copy with the asides written 
   const reload = await open(html, { storage: p.kept() });
   assert.equal(reload.$('.rv-send').disabled, true);
   assert.equal(reload.$('.gm-compose-add'), null);
+  assert.match(reload.$('.rv-said').textContent, says);
 
   // The saved copy opens as it was sent back: its asides drawn, nothing more to write or send.
   const opened = await open(saved);
-  assert.match(opened.$('.rv-said').textContent, /^Reviewed by Maria, sent back on /);
+  assert.match(opened.$('.rv-said').textContent, /^Reviewed by Maria on .*\. This file is the review: it goes to the writer/);
   assert.ok(opened.$$('.gm-aside-cell').some((c) => /Which lane\?/.test(c.textContent)));
   assert.equal(opened.$('.rv-send').disabled, true);
   assert.equal(opened.$('.gm-compose-add'), null);
   await p.window.happyDOM.abort();
+});
+
+test('an aside still being written when the copy is sent back isn\'t taken after it, and says why', async () => {
+  const { html, copy } = await copyOf();
+  const p = await open(html);
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  p.beside(at('The end.') + 1);
+  await p.send();
+  await p.write('Already?');
+  assert.match(p.$('.gm-compose-error').textContent, /This review has been saved to send back: nothing more can be written in it\./);
+  assert.deepEqual(JSON.parse(p.kept()[`reader-review:${copy}`]).changes.map((c) => c.text), ['Which lane?']);
+  await p.window.happyDOM.abort();
+});
+
+test('a browser with no room to keep the reviewer\'s asides says to send them back before closing the page', async () => {
+  const { html } = await copyOf();
+  const p = await open(html);
+  Object.defineProperty(p.window, 'localStorage', { value: { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } } });
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  assert.ok(p.$$('.gm-aside-cell').some((c) => /Which lane\?/.test(c.textContent)), 'on the page all the same');
+  assert.match(p.$('.rv-said').textContent, /^This browser won’t keep your asides if the page is closed: send them back before you close it\.$/);
+  await p.window.happyDOM.abort();
+});
+
+test('a copy sent to the writer\'s reader says it was sent; pressed too soon, Send back says why only till something\'s written (gh-68)', async () => {
+  const { dir, reviews: r } = folder();
+  const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
+  const p = await open(html);
+  p.window.fetch = async (url, { body }) => {
+    const review = JSON.parse(body);
+    return new Response(JSON.stringify(r.receive(review, review.token)));
+  };
+  const says = () => p.$('.rv-said').textContent;
+  await p.send();
+  assert.match(says(), /^Nothing to send yet/);
+  p.beside(at('The dog ran'));
+  await p.write('Which lane?');
+  assert.equal(says(), 'Reviewing as Maria. 1 aside.');
+  await p.send();
+  assert.equal(p.$('.rv-send').textContent, 'Sent');
+  const reload = await open(html, { storage: p.kept() });
+  assert.match(reload.$('.rv-said').textContent, /^Reviewed as Maria\. 1 aside, sent back on /);
+  for (const x of [p, reload]) await x.window.happyDOM.abort();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('importing the saved copy puts only Maria\'s asides into the branch, under their lines, though the writer has worked in it since', async () => {
@@ -254,7 +340,7 @@ test('importing the saved copy puts only Maria\'s asides into the branch, under 
   fs.writeFileSync(file, before.replace('The dog ran down the lane.', 'It rained.\n\nThe dog ran down the lane.').replace('The end.', 'The very end.'));
   const out = r.importCopy(saved);
   assert.equal(out.path, 'story.draft.md');
-  assert.equal(out.asides, 1);
+  assert.equal(out.asides, 2, 'the aside and the reply');
   const now = fs.readFileSync(file, 'utf8');
   assert.match(now, /^It rained\.\n\nThe dog ran down the lane\.\n~m \[ \] Which lane\?\nIt was a fast dog/m);
   assert.match(now, /^~ Is this too much\?\n~~m A little, yes\.$/m);
@@ -360,6 +446,50 @@ test('a change to an aside that isn\'t the reviewer\'s is refused, POSTed or imp
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+/** The copy `html` as Maria sent it back, what she did to its source being `edit`. */
+const returned = (html, edit) => html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+  const source = JSON.parse(json);
+  return `${a}${JSON.stringify({ ...source, src: edit(source.src), back: { reviewer: 'Maria', alias: 'm' } })}${b}`;
+});
+
+test('import refuses a change to an aside the writer has changed since, whichever of its lines, rather than write over it', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    const was = fs.readFileSync(file, 'utf8').replace('The end.\n', 'The end.\n~m [ ] Too soon.\n~m\n~m Say more.\n');
+    fs.writeFileSync(file, was);
+    const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    for (const [from, to] of [['~m Say more.', '~m Say more, Josh adds.'], ['~m Say more.\n', '~m Say more.\n~m\n~m Josh adds.\n']]) {
+      const since = was.replace(from, to);
+      fs.writeFileSync(file, since);
+      for (const edit of [(src) => src.replace('Too soon.', 'Too late.'), (src) => src.replace('~m [ ] Too soon.\n~m\n~m Say more.\n', '')]) {
+        assert.throws(() => r.importCopy(returned(html, edit)), /An aside changed here has changed in the branch since the copy was sent: “~m \[ \] Too soon\.”/);
+        assert.equal(fs.readFileSync(file, 'utf8'), since);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('import refuses a copy the writer has closed, and a live page, which sends its own', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const file = path.join(dir, 'story.draft.md');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting\n', 'mode: commenting\nlive-until: 2099-01-01\n'));
+    const was = fs.readFileSync(file, 'utf8');
+    const add = (src) => src.replace('The end.\n', 'The end.\n~m [ ] Already?\n');
+    const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    r.close(copy);
+    assert.throws(() => r.importCopy(returned(html, add)), /The writer has closed this copy: it takes no more reviews/);
+    const live = await r.livePage(r.liveLink('story.draft.md', { writer: 'Josh' }).id, { send: 'x', writer: 'Josh' });
+    assert.throws(() => r.importCopy(returned(live.html, add)), /That copy wasn't sent from this reader/);
+    assert.equal(fs.readFileSync(file, 'utf8'), was);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('import refuses what isn\'t a review copy sent back, or one that changes more than asides', async () => {
   const { dir, reviews: r } = folder();
   const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });
@@ -422,6 +552,84 @@ test('a reviewer\'s name in a file\'s, without accents or spaces', () => {
   assert.equal(slug('  '), 'reviewer');
 });
 
+test('a long branch\'s review is taken back, copy or live, asides at both its ends and answers among them', async () => {
+  const { dir, content: c, reviews: r } = folder();
+  try {
+    const long = Array.from({ length: 6000 }, (_, i) => `Line ${i}.\n`).join('\n');
+    const file = path.join(dir, 'book.maria.md');
+    fs.writeFileSync(file, `---\nreviewer m: Maria\nmode: commenting, filling\nlive-until: 2099-01-01\n---\n\nName: [@ n]\n\n${long}`);
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    const line = (text) => lines.indexOf(text);
+    const aside = (id, text) => ({ kind: 'aside', id, line: line(text), lineText: text, alias: 'm', topics: [], text: `About ${text}` });
+    const answer = { kind: 'field', id: 'n1', line: line('Name: [@ n]'), lineText: 'Name: [@ n]', alias: 'm', text: 'Name: [@ n: Ana]' };
+    const { id } = r.liveLink('book.maria.md');
+    const { html } = await r.livePage(id, { send: 'x' });
+    const { live, send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+    const out = r.receive({ copy: id, base: live.base, changes: [aside('a1', 'Line 0.'), aside('a2', 'Line 5999.'), answer] }, send.token);
+    assert.deepEqual([out.by, out.answers], [[{ name: 'Maria', asides: 2 }], 1]);
+    // And again from the same page, the branch having those now.
+    r.receive({ copy: id, base: live.base, changes: [aside('a3', 'Line 3000.')] }, send.token);
+    const now = c.read('book.maria.md').text;
+    for (const l of ['Line 0.', 'Line 3000.', 'Line 5999.']) assert.ok(now.includes(`\n${l}\n~m [ ] About ${l}\n`), l);
+    assert.match(now, /^Name: \[@ n: Ana\]$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a review counts its asides, not their lines, and its replies with them', async () => {
+  const { dir, reviews: r } = folder();
+  try {
+    const { html, copy } = await r.exportCopy('story.draft.md', { writer: 'Josh', send: (id) => `http://127.0.0.1:1/live/${id}/changes` });
+    const { send } = JSON.parse(/window\.ReviewCopy = (\{.*?\});\n/s.exec(html)[1]);
+    const change = (id, line, more) => ({ kind: 'aside', id, line: at(line), lineText: '', alias: 'm', topics: [], ...more });
+    const out = r.receive({ copy, changes: [change('a1', 'The dog', { text: 'One.' }), change('a2', 'It was', { text: 'Not at all.', reply: true })] }, send.token);
+    assert.deepEqual([out.asides, out.by], [2, [{ name: 'Maria', asides: 2 }]]);
+    // Several paragraphs, as a copy sent back as a file has them.
+    const again = await r.exportCopy('story.draft.md', { writer: 'Josh' });
+    const saved = again.html.replace(/(<script type="application\/json" id="reader-source">)([\s\S]*?)(<\/script>)/, (m, a, json, b) => {
+      const source = JSON.parse(json);
+      return `${a}${JSON.stringify({ ...source, src: source.src.replace('The end.\n', 'The end.\n~m [ ] One.\n~m\n~m Two.\n~m\n~m Three.\n'), back: { reviewer: 'Maria', alias: 'm' } })}${b}`;
+    });
+    assert.equal(r.importCopy(saved).asides, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the writer is the reviewer declared by their first name alone, for a copy as for an aside and the threads counted', () => {
+  const declaring = (...names) => `---\n${names.map((n, i) => `reviewer ${'abc'[i]}: ${n}\n`).join('')}mode: commenting\n---\n\nHi.\n~a [ ] Why?\n~~b Because.\n`;
+  const who = (text, writer = 'Josh') => reviewersOf('story.draft.md', text, { writer }).map((r) => r.name);
+  assert.deepEqual(who(declaring('Josh', 'Maria')), ['Maria']);
+  assert.deepEqual(who(declaring('josh', 'Maria')), ['Maria']);
+  assert.deepEqual(who(declaring('Josh Smith')), ['Josh Smith'], 'another Josh');
+  assert.deepEqual(who(declaring('Josh', 'Josh Smith')), ['Josh Smith']);
+  assert.deepEqual(who(declaring('Josh', 'Maria'), ''), ['Josh', 'Maria'], 'no one known');
+  assert.throws(() => who(declaring('Josh')), /declares no reviewer but you/);
+  assert.equal(openThreads(declaring('Josh', 'Maria'), 'Josh').waiting, 1);
+  assert.equal(openThreads(declaring('Josh Smith', 'Maria'), 'Josh').waiting, 0);
+});
+
+test('a branch whose mode is mistyped isn\'t exported as an ordinary page, but says why, and still prints', async () => {
+  const { dir } = folder();
+  const file = path.join(dir, 'story.draft.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('mode: commenting', 'mode: comenting'));
+  const { server } = createServer({ root: dir, writer: 'Josh' });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}/api/export`;
+  const post = (body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: 'story.draft.md', ...body }) });
+  try {
+    for (const res of [await post({}), await fetch(`${url}?path=story.draft.md`)]) {
+      assert.equal(res.status, 400);
+      assert.match((await res.json()).error, /isn't sent for review: its mode, comenting, isn't commenting, filling, or both\. Correct it/);
+    }
+    assert.equal((await post({ print: true })).status, 200);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the server exports a branch for commenting as a review copy, imports it back, and merges it', async () => {
   const { dir } = folder();
   const { server } = createServer({ root: dir, writer: 'Josh' });
@@ -439,7 +647,7 @@ test('the server exports a branch for commenting as a review copy, imports it ba
     assert.equal(no.status, 422);
     const back = await post('/api/import', { html: saved });
     assert.equal(back.status, 200, await back.clone().text());
-    assert.deepEqual(await back.json(), { path: 'story.draft.md', copy: JSON.parse(/"version":"([^"]+)"/.exec(saved) ? `"${/"version":"([^"]+)"/.exec(saved)[1]}"` : '""'), asides: 1, answers: 0, by: [{ name: 'Maria', asides: 2 }] });
+    assert.deepEqual(await back.json(), { path: 'story.draft.md', copy: JSON.parse(/"version":"([^"]+)"/.exec(saved) ? `"${/"version":"([^"]+)"/.exec(saved)[1]}"` : '""'), asides: 2, answers: 0, by: [{ name: 'Maria', asides: 2 }] });
     const merged = await post('/api/merge', { path: 'story.draft.md' });
     assert.equal(merged.status, 200, await merged.clone().text());
     assert.match(fs.readFileSync(path.join(dir, 'story.md'), 'utf8'), /^~m \[ \] Which lane\?$/m);

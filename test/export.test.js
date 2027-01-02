@@ -32,6 +32,17 @@ test('export saves each document beside itself, its images inside it', async () 
   assert.match(fs.readFileSync(path.join(root, 'deck', 'b.html'), 'utf8'), /<title>b<\/title>/);
 });
 
+test('a comment in a file the page reads, such as a puzzle\'s board, isn\'t saved with the page', async () => {
+  const root = dir({
+    'a.md': '# A\n\n```maze one.maze\n```\n',
+    'one.maze': '#####\n#A B#\n#####\n<!-- too easy for Maria -->\n',
+  });
+  await reader(root, 'a.md', '--no-draw');
+  const html = fs.readFileSync(path.join(root, 'a.html'), 'utf8');
+  assert.ok(html.includes('#A B#'), 'the board is');
+  assert.ok(!html.includes('too easy for Maria'));
+});
+
 test('a link to a document saved with this one goes to its page, and others stay', async () => {
   const root = dir({
     'a.md': '[b](deck/b.md) [part](deck/b.md#x) [c](c.md) [web](https://example.com/d.md)\n',

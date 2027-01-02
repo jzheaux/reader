@@ -28,8 +28,9 @@ const at = (start) => LINES.findIndex((l) => l.startsWith(start));
  * its source and who's writing; its asides kept by reader's own sink,
  * which loads the writer here as the frame would from its own origin.
  */
-function page(markdown = DOC, { writer = 'Josh', working = true, sink, features } = {}) {
-  const p = preview(features ? { features } : {});
+function page(markdown = DOC, { writer = 'Josh', working = true, sink, features, platform = 'MacIntel' } = {}) {
+  const before = (window) => Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true });
+  const p = preview(features ? { features, before } : { before });
   const { Asides } = p.window;
   if (Asides) Asides.setUp({ sink: sink ?? Asides.intoFile(() => import('./write.js')), own: sink ? null : Asides.inFile(() => import('./write.js')), me: () => p.window.Preview.writer });
   const show = (md = markdown, m = {}) => p.show((features ? makeRenderer(features) : render)(md, { lines: true }).body, { source: md, writer, working, ...m });
@@ -113,11 +114,11 @@ for (const working of [true, false]) {
     p.document.getSelection().addRange(range);
     p.document.dispatchEvent(new p.window.Event('selectionchange'));
     const add = p.$('.gm-compose-add');
-    assert.equal(add.getAttribute('aria-label'), 'Write an aside about “ingredient”');
+    assert.equal(add.getAttribute('aria-label'), 'Josh: write an aside about “ingredient”');
     // On its way to the button, the pointer crosses another line, as the next sentence on the
     // same row is: the button stays with the words.
     p.line(at('Two.')).dispatchEvent(new p.window.PointerEvent('pointermove', { bubbles: true, clientY: 0 }));
-    assert.equal(add.getAttribute('aria-label'), 'Write an aside about “ingredient”');
+    assert.equal(add.getAttribute('aria-label'), 'Josh: write an aside about “ingredient”');
     p.click(add);
     // The topic and the mark, each from the `#` list, by name.
     p.type('Named #coh');
@@ -213,10 +214,11 @@ test("the button beside a line is the writing reviewer's own chip, hollow, and i
   assert.equal(add.textContent, 'Josh');
   assert.ok(add.classList.contains('gm-compose-as'));
   assert.equal(add.style.getPropertyValue('--by'), 'var(--gm-key-1)', "in Josh's colour");
-  assert.equal(add.getAttribute('aria-label'), 'Write an aside about this line');
+  assert.equal(add.getAttribute('aria-label'), 'Josh: write an aside about this line', 'named with what it shows');
   const own = page(DOC, { writer: 'Maria' });
   own.line(at('Two.')).dispatchEvent(new own.window.PointerEvent('pointermove', { bubbles: true, clientY: 0 }));
   assert.equal(own.$('.gm-compose-add').textContent, '');
+  assert.equal(own.$('.gm-compose-add').getAttribute('aria-label'), 'Write an aside about this line');
   assert.ok(!own.$('.gm-compose-add').classList.contains('gm-compose-as'));
 });
 
@@ -504,6 +506,29 @@ test('Write is a paper airplane, named for a screen reader, and the keys are sai
   const plain = q.beside(at('Two.') - 1);
   assert.equal(plain.querySelector('.gm-compose-how'), null);
   assert.match(q.document.getElementById(plain.querySelector('textarea').getAttribute('aria-describedby')).textContent, /⌘↵ writes/);
+  // Off a Mac, the keys are the ones there are.
+  const other = page(DOC, { platform: 'Win32' }).beside(at('Two.'));
+  assert.equal(other.querySelector('button.gm-compose-write').title, 'Write (Ctrl+Enter)');
+  assert.match(other.textContent, /Ctrl\+Enter writes/);
+  assert.doesNotMatch(other.textContent, /⌘/);
+});
+
+test('an aside whose line goes as it\'s written keeps its words, unwritten, till the button is pressed beside another', async () => {
+  const p = page();
+  p.beside(at('Two.'));
+  p.type('Why two?');
+  const now = DOC.replace('Two.\n~# What about two?\n', '');
+  p.show(now);
+  assert.equal(p.$('.gm-composer textarea').value, 'Why two?');
+  assert.match(p.$('.gm-compose-error').textContent, /The line this is about is gone/);
+  p.$('button.gm-compose-write').click();
+  for (let i = 0; i < 5; i++) await settle();
+  assert.deepEqual(p.edits(), [], 'nowhere to write it');
+  p.beside(now.split('\n').findIndex((l) => l.startsWith('It says which')));
+  assert.equal(p.$('.gm-composer textarea').value, 'Why two?');
+  p.$('button.gm-compose-write').click();
+  for (let i = 0; i < 5; i++) await settle();
+  assert.match(written(now, p.edits()).out, /how much\.\n~# \[ \] Why two\?/);
 });
 
 // One already there (gh-344): pressed, it opens in the composer.

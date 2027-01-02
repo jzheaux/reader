@@ -155,7 +155,8 @@ const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g
 export function exportHtml(content, file, options = {}) {
   const { drawn, linked = new Set(), source = false, version, send, scripts = [], stylesheets = [], policy: add, lines = false, live = false, images = 'inline', offline = false, fill = true, review = null } = options;
   if (!['inline', 'linked'].includes(images)) throw new TypeError(`images is 'inline' or 'linked', not ${JSON.stringify(images)}`);
-  const read = (rel) => content.read(rel).text;
+  // A file the page reads, such as a puzzle's board, goes out without its comments, as the document does.
+  const read = (rel) => blankComments(content.read(rel).text);
   const text = content.read(file).text;
   const purpose = live ? 'preview' : 'export';
   const out = (isDeck(text) && deck(text, { file, read, drawn, lines, for: purpose })) || render(text, { file, read, drawn, lines, for: purpose, fill, review });

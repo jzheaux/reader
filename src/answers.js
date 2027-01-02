@@ -22,6 +22,8 @@
  */
 
 import { FEATURES } from '../features/index.js';
+import { matched } from '../features/match.js';
+import { hasImage } from '../features/source.js';
 import { render } from './render.js';
 
 export const LIMITS = { text: 2000 };
@@ -29,8 +31,6 @@ export const KINDS = ['box', 'field'];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
-// An aside's line: its own, and never a reviewer's to answer on.
-const ASIDE = /^[ \t]*~/;
 
 /** An answer refused, saying which, as the asides' ReviewError does: a 422. */
 export class AnswerError extends Error {
@@ -40,6 +40,9 @@ export class AnswerError extends Error {
     this.change = change;
   }
 }
+
+/** The lines of `src` that are an aside's, as the feature that writes them reads them (its `review`): none without it. Not every line that starts with a `~`: `~20 people` is the page's own. */
+export const asideLines = (src, features = FEATURES) => features.find((f) => f.review)?.review.lines(src) ?? new Set();
 
 /** `line` with every feature's answers on it cleared. */
 export function cleared(line, features = FEATURES) {
@@ -55,6 +58,7 @@ export function cleared(line, features = FEATURES) {
 export function answerable(src, { render: draw = render } = {}) {
   const body = draw(String(src), { lines: true }).body;
   const lines = String(src).split(/\r?\n/);
+  const asides = asideLines(src);
   const out = new Set();
   for (const m of body.matchAll(/<[a-z][\w-]*\b([^>]*)>/gi)) {
     const attrs = m[1];
@@ -62,7 +66,7 @@ export function answerable(src, { render: draw = render } = {}) {
     const at = /\sdata-line="(\d+)"/.exec(attrs);
     if (!at) continue;
     const n = Number(at[1]);
-    if (n < lines.length && !ASIDE.test(lines[n])) out.add(n);
+    if (n < lines.length && !asides.has(n)) out.add(n);
   }
   return out;
 }
@@ -88,7 +92,7 @@ function destination(s) {
 }
 
 /**
- * Why `now` can't answer `was`, the copy's line, or null when it can: it's
+ * Why `now` can't answer `was`, one of the copy's lines that can be answered (`answerable`), or null when it can: it's
  * one line, as `was` with only its answers changed, and what it adds is
  * text an aside could be.
  */
@@ -96,12 +100,11 @@ export function answerRefused(was, now, features = FEATURES) {
   if (typeof now !== 'string') return 'it isn\'t a line';
   if (/[\r\n]/.test(now)) return 'it\'s more than one line';
   if (now.length > String(was).length + LIMITS.text) return `what it adds is longer than ${LIMITS.text} characters`;
-  if (ASIDE.test(was) || ASIDE.test(now)) return 'it\'s on an aside\'s line, whose box is the writer\'s to tick';
   if (cleared(was, features) !== cleared(now, features)) return 'it changes the copy\'s own text, not only what\'s filled in';
   const added = addedBy(String(was), now);
   if (CONTROL.test(added)) return 'what it fills in has a control character in it';
   if (/<\/?[a-z!?]/i.test(added)) return 'what it fills in has HTML in it';
-  if (/(?:^|[^\\])!\[/.test(now) && !/(?:^|[^\\])!\[/.test(was)) return 'what it fills in has an image in it';
+  if (hasImage(now) && !hasImage(was)) return 'what it fills in has an image in it';
   for (const m of now.matchAll(/\]\(\s*<?([^)>]*)/g)) {
     if (/^(?:javascript|vbscript|data):/.test(destination(m[1]))) return 'what it fills in links to a script';
   }
@@ -146,15 +149,24 @@ export function applyAnswers(src, answers) {
  * the lines answered as they were sent, for what's left to be read as
  * asides. A line that differs is an answer when it's one of `lines`
  * (`answerable`) and changes only what's filled in; any other is left in
- * `rest`, for the asides to say what it is.
+ * `rest`, for the asides to say what it is. The two are walked together by
+ * the lines that are neither blank nor an aside's, as a reviewer may have
+ * changed an aside of theirs, or taken it out with the blank after it.
  */
 export function answersIn(exported, returned, { lines, features = FEATURES } = {}) {
   const was = String(exported).split(/\r?\n/);
   const now = String(returned).split(/\r?\n/);
+  const asidesWere = asideLines(exported, features);
+  const asidesAre = asideLines(returned, features);
   const answers = [];
   const rest = [];
   let i = 0;
-  for (const line of now) {
+  for (const [n, line] of now.entries()) {
+    if (asidesAre.has(n) || !line.trim()) {
+      rest.push(line);
+      continue;
+    }
+    while (i < was.length && (asidesWere.has(i) || !was[i].trim())) i++;
     if (i < was.length && line !== was[i] && lines.has(i) && !answerRefused(was[i], line, features)) {
       answers.push({ line: i, text: line });
       rest.push(was[i]);
@@ -167,30 +179,7 @@ export function answersIn(exported, returned, { lines, features = FEATURES } = {
   return { answers, rest: rest.join('\n') };
 }
 
-// Two lists of lines matched, as long a run in common as can be: for each
-// line of `a`, the line of `b` it is, or -1.
-function matched(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n * m > 25e6) throw new AnswerError('The copy is too long to match against the branch');
-  const dp = new Uint32Array((n + 1) * (m + 1));
-  const at = (x, y) => x * (m + 1) + y;
-  for (let x = n - 1; x >= 0; x--) {
-    for (let y = m - 1; y >= 0; y--) {
-      dp[at(x, y)] = a[x] === b[y] ? dp[at(x + 1, y + 1)] + 1 : Math.max(dp[at(x + 1, y)], dp[at(x, y + 1)]);
-    }
-  }
-  const out = new Array(n).fill(-1);
-  for (let x = 0, y = 0; x < n && y < m;) {
-    if (a[x] === b[y]) {
-      out[x] = y;
-      x++;
-      y++;
-    } else if (dp[at(x + 1, y)] >= dp[at(x, y + 1)]) x++;
-    else y++;
-  }
-  return out;
-}
+const tooFar = () => { throw new AnswerError('The branch has changed too much since the copy was sent for its lines to be found'); };
 
 /**
  * `current`, the branch as it is now, with `answers` (`answersIn`) written
@@ -206,7 +195,7 @@ export function insertAnswers(current, exported, answers, seen = current, featur
   const lines = String(current).split(/\r?\n/);
   const sent = String(exported).split(/\r?\n/);
   const clear = (l) => cleared(l, features);
-  const map = matched(sent.map(clear), String(seen).split(/\r?\n/).map(clear));
+  const map = matched(sent.map(clear), String(seen).split(/\r?\n/).map(clear), tooFar);
   for (const a of answers) {
     const to = map[a.line];
     if (to == null || to < 0) throw new AnswerError(`The line an answer is on has changed in the branch since the copy was sent: “${sent[a.line]?.slice(0, 80)}”`);

@@ -255,6 +255,10 @@ test('the live port is two after the app\'s, or the one asked for, and has live 
     assert.match(asked.out, /, reached at https:\/\/review\.example\.com$/m);
     assert.equal((await fetch(`http://127.0.0.1:${free}/`)).status, 403);
     assert.equal((await fetch(`http://127.0.0.1:${free}/live/AAAAAAAAAAAAAAAAAAAAAA`)).status, 404);
+    // The links it gives are to that address.
+    const ask = async (method, url, body) => (await fetch(`http://127.0.0.1:${portOf(asked.out)}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    await ask('PUT', '/api/file', { path: 'a.md', text: '---\nreviewer m: Maria\nmode: commenting\nlive-until: 2099-01-01\n---\n\nHi.\n', force: true });
+    assert.match((await ask('POST', '/api/live-link', { path: 'a.md' })).url, /^https:\/\/review\.example\.com\/live\//);
   } finally {
     await asked.stop();
   }

@@ -61,3 +61,16 @@ test('CRLF on our side is kept', () => {
   assert.deepEqual(conflicts, []);
   assert.equal(text, theirs.replace(/\n/g, '\r\n'));
 });
+
+test('a long text changed at both its ends is merged, and sides too far apart are a conflict, with nothing lost', () => {
+  const lines = Array.from({ length: 20000 }, (_, i) => `Line ${i}.`);
+  const text = (l) => l.join('\n');
+  const ours = lines.with(10000, 'Ours.');
+  const theirs = ['Theirs.', ...lines.slice(1, -1), 'Theirs, last.'];
+  assert.deepEqual(merge3(text(lines), text(ours), text(theirs)), { text: text(theirs.with(10000, 'Ours.')), conflicts: [] });
+  const turned = [lines[0], ...lines.slice(1, -1).reverse(), lines.at(-1)];
+  assert.deepEqual(merge3(text(lines), text(lines), text(turned)), { text: text(turned), conflicts: [] }, 'one side alone');
+  const both = merge3(text(lines), text(ours), text(turned));
+  assert.equal(both.text, text(ours));
+  assert.deepEqual(both.conflicts, [{ base: [1, 19999], ours: [1, 19999], theirs: [1, 19999] }]);
+});

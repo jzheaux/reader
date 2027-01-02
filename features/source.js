@@ -360,6 +360,9 @@ export const SHARED_ENV = [
  * - `around`: the token goes round a line's words, to name something by
  *   them (features/words.js), and isn't one of them: each line of the words
  *   in it is still marked as a line of its own (`lineSpans`, src/render.js).
+ * - `wordsFrom`: the line of the parsed text the block's words start on,
+ *   when that's after the block's own first (a callout's, under its title):
+ *   the line it's marked with (`data-line`, src/render.js).
  * - `noteAttrs`: the attributes a note in the margin beside the block
  *   carries (` data-in-tab="2"`, for a block in a tab, to show with it).
  */
@@ -454,6 +457,9 @@ export function lineOfEach(inline) {
   }
   return line === src.split('\n').length - 1 ? out : null;
 }
+
+/** Whether `s` has an image in it, `![`: one after an odd number of backslashes is escaped, as each two are a backslash. */
+export const hasImage = (s) => /(?:^|[^\\])(?:\\\\)*!\[/.test(s);
 
 /** `s` with what a regex reads as syntax escaped, to match as written. */
 export const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -13,6 +13,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createContent } from '../src/content.js';
+import { createReviews } from '../src/review.js';
 import { createServer, listenFrames, listenLive, liveUrlOf } from '../src/server.js';
 import { senderOf } from '../src/limits.js';
 import { page, settle } from './dom.js';
@@ -37,6 +39,9 @@ async function serve(opts = {}) {
   after(() => made.server.close());
   return { root, port, framePort, livePort, made };
 }
+
+/** Closes the copy `id` of the reader on `root`, as code beside it does: the app has nothing to. */
+const close = (root, id) => createReviews(createContent(root)).close(id);
 
 /** A request to 127.0.0.1:`port` as addressed to `host`, the way a browser sends it. */
 function request(port, { host = '127.0.0.1', method = 'GET', url = '/', headers = {}, body } = {}) {
@@ -215,8 +220,7 @@ test('the endpoint takes a review of a copy still open with that copy\'s token, 
   await refusedWith({ copy: copy.copy, token, changes: [aside('a3', 'More.')] }, 422, /taken back on .*: a copy comes back once/);
 
   // Closed by the writer: revoked, by POST and by file alike.
-  const closed = await request(port, { method: 'POST', url: '/api/review-copy/close', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ copy: other.copy }) });
-  assert.deepEqual(JSON.parse(closed.text), { copy: other.copy, open: false });
+  assert.deepEqual(close(root, other.copy), { copy: other.copy, open: false });
   await refusedWith({ copy: other.copy, token: other.send.token, changes: [aside('b1')] }, 403, /closed this copy/);
 });
 
@@ -257,10 +261,10 @@ test('a link takes 120 sends in a minute, whoever they come from, then no more u
 
 test('ten bad tokens in ten minutes from one address, and it\'s refused whatever it sends for ten minutes, and no other is (gh-375)', async () => {
   let clock = Date.parse('2026-11-23T12:00:00');
-  const { port, livePort } = await serve({ liveUrl: LIVE_URL, now: () => clock });
+  const { root, port, livePort } = await serve({ liveUrl: LIVE_URL, now: () => clock });
   const { copy } = await issue(port);
   const { copy: closed } = await issue(port);
-  await request(port, { method: 'POST', url: '/api/review-copy/close', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ copy: closed.copy }) });
+  close(root, closed.copy);
   const guess = (from) => sendBack(livePort, { copy: copy.copy, token: 'x'.repeat(43), changes: [] }, { from });
   const good = (from, c = copy) => sendBack(livePort, { copy: c.copy, token: c.send.token, changes: [] }, { from });
   const GUESSER = '100.64.0.1';
@@ -325,7 +329,7 @@ test('the live port has live pages and what\'s sent to them, by any name, and no
     { url: '/live/%2e%2e/api/tree' },
     { method: 'PUT', url: '/api/file', headers: json, body: JSON.stringify({ path: 'story.md', text: 'gone' }) },
     { method: 'POST', url: '/api/import', headers: json, body: JSON.stringify({ html: '' }) },
-    { method: 'POST', url: '/api/review-copy/close', headers: json, body: JSON.stringify({ copy: copy.copy }) },
+    { method: 'POST', url: '/api/merge', headers: json, body: JSON.stringify({ path: 'story.md' }) },
     { method: 'OPTIONS', url: '/api/file' },
   ]) {
     for (const host of ['127.0.0.1', 'my-nas', REVIEWER]) {

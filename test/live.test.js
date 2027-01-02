@@ -62,6 +62,11 @@ test('live-until is read as open-until is: a day alone to its end; and a branch 
 test('the byline says until when a branch is live, or that it needs mode: commenting; merge drops live-until', () => {
   assert.match(render('---\ntitle: T\nmode: commenting\nlive-until: 2026-11-24\n---\nHi.\n').body, /<span class="gm-live">Live until 2026-11-24<\/span>/);
   assert.match(render('---\ntitle: T\nlive-until: 2026-11-24\n---\nHi.\n').body, /Not live: live-until needs mode: commenting/);
+  // A mode it can't read is said, live-until or not, once.
+  const said = (keys) => render(`---\ntitle: T\n${keys}---\nHi.\n`).body.match(/Not [^<]*/g);
+  assert.deepEqual(said('mode: comenting\n'), ["Not sent for review: mode: comenting isn't commenting, filling, or both"]);
+  assert.deepEqual(said('mode: comenting\nlive-until: 2026-11-24\n'), ["Not live: mode: comenting isn't commenting, filling, or both"]);
+  assert.equal(said('mode: filling\n'), null);
   assert.equal(dropBranchKeys('---\ntitle: A\nmode: commenting\nlive-until: 2026-11-24\n---\nHi.\n'), '---\ntitle: A\n---\nHi.\n');
 });
 
@@ -133,6 +138,25 @@ test('an aside sent from the live page goes into the branch as it is now, once, 
   assert.equal(copyOf(closed.html).live.closed, true, 'drawn as a record');
 });
 
+test('a deck isn\'t sent as a review copy, nor served or hosted as a live page, saying why', async () => {
+  const { file, reviews } = folder('mode: commenting\nlive-until: 2026-11-24\ntype: slides\n');
+  assert.match(fs.readFileSync(file, 'utf8'), /^type: slides$/m);
+  await assert.rejects(reviews.exportCopy('story.maria.md', { writer: 'Josh' }), /A deck can't be sent as a review copy yet/);
+  assert.throws(() => reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW }), /A deck can't be a live review page yet/);
+  assert.throws(() => reviews.host('story.maria.md', { writer: 'Josh', now: NOW }), /Slides can't be a live review page/);
+});
+
+test('a live page sends 500 asides at most at once, and none of more are taken', async () => {
+  const { file, reviews } = folder();
+  const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
+  const { html } = await reviews.livePage(id, { send: 'x', writer: 'Josh', now: NOW });
+  const { live, send } = copyOf(html);
+  const was = fs.readFileSync(file, 'utf8');
+  const changes = Array.from({ length: 501 }, (_, i) => aside(sourceOf(html), 'Hello.', `c${i}`, 'Hm.'));
+  assert.throws(() => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW }), /500 asides at most at once, not 501/);
+  assert.equal(fs.readFileSync(file, 'utf8'), was);
+});
+
 /** A request to 127.0.0.1:`port` as addressed to `host`. */
 function request(port, { host = '127.0.0.1', method = 'GET', url = '/', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -167,6 +191,9 @@ test('the server lists a live branch, gives its link as a reviewer reaches it, s
   const page = await request(livePort, { host: 'mac.tail.ts.net', url: at });
   assert.equal(page.status, 200);
   assert.equal(page.headers['cache-control'], 'no-store');
+  // Its address is its secret: a link pressed on it doesn't tell the site it goes to, nor does another page frame it.
+  assert.equal(page.headers['referrer-policy'], 'no-referrer');
+  assert.equal(page.headers['x-frame-options'], 'DENY');
   const copy = copyOf(page.text);
   // To the address it was opened at, whatever that is, and its policy lets it reach no other origin.
   assert.equal(new URL(copy.send.url, link.url).href, `${link.url}/changes`);
@@ -184,6 +211,10 @@ test('the server lists a live branch, gives its link as a reviewer reaches it, s
   assert.equal((await request(port, { url: at })).status, 404, 'not on the app\'s port');
   await request(port, { url: '/api/trash', ...json({ path: 'story.maria.md' }) });
   assert.equal((await request(livePort, { url: at })).status, 404, 'trashed, gone');
+  // Another branch of that name is another page: whoever had the old address isn't shown it.
+  fs.writeFileSync(file, MAIN.replace('---\n\nHello.', 'mode: commenting\nlive-until: 2026-11-24\n---\n\nNot for them.'));
+  assert.equal((await request(livePort, { url: at })).status, 404, 'and still gone');
+  assert.notEqual(new URL(JSON.parse((await request(port, { url: '/api/live-link', ...json({ path: 'story.maria.md' }) })).text).url).pathname, at);
 });
 
 test('on this machine alone, the link says so; with an address in front of the live port, it\'s that one (gh-326)', async () => {
@@ -308,18 +339,20 @@ test('past its open-until, the live page is a record: no composer', async () => 
   const p = await openPage(html, { fetch: async () => { throw new Error('nothing to send'); } });
   assert.match(p.said(), /closed for asides/);
   assert.equal(p.$('.gm-compose-add'), null);
+  assert.equal(p.window.getComputedStyle(p.$('.gm-h-hint')).display, 'none', 'nor told to write beside any line');
   await p.window.happyDOM.abort();
 });
 
 /** A live page of `folder`'s branch, and a `fetch` that reaches its reader in process, or doesn't, `link.down`. */
 function reaching({ reviews }) {
   const { id } = reviews.liveLink('story.maria.md', { writer: 'Josh', now: NOW });
-  const link = { down: false, posted: [] };
+  const link = { down: false, status: null, posted: [] };
   const draw = async () => (await reviews.livePage(id, { send: 'x/changes', writer: 'Josh', now: NOW })).html;
   const fetch = async (url, init) => {
     if (link.down) throw new TypeError('Failed to fetch');
     const body = JSON.parse(init.body);
     link.posted.push(body);
+    if (link.status) return new Response('{}', { status: link.status });
     try {
       return new Response(JSON.stringify(reviews.receive(body, body.token, { now: NOW })), { status: 200 });
     } catch (err) {
@@ -409,4 +442,173 @@ test('on a live page, one sent by someone else, or replied to since, isn\'t chan
   receive({ kind: 'aside-delete', id: 'c2aaaa', alias: 'm' });
   assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /And why/);
   receive({ kind: 'aside-delete', id: 'c9aaaa', alias: 'm' });
+});
+
+/** What the live page `p` shows at its end that it couldn't send, each a line: its words, then why. */
+const held = (p) => (p.$('.rv-held').hidden ? [] : [...p.window.document.querySelectorAll('.rv-held li')].map((li) => [...li.querySelectorAll('p')].map((x) => x.textContent).join(' | ')));
+const keptBy = (p) => JSON.parse(Object.values(p.kept()).find((v) => v.includes('"changes"')));
+
+test('on a live page, one aside that isn\'t taken holds up nothing after it, and its words stay, over reloads, till they\'re deleted (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch, link } = reaching(f);
+  const text = () => fs.readFileSync(f.file, 'utf8');
+  const p = await openPage(await draw(), { fetch });
+  link.down = true;
+  await p.write('A lovely line.', 'Hello.');
+  await p.write('Too soon.', 'Goodbye.');
+  link.down = false;
+  // The writer rewords the first's line; both then go together.
+  fs.writeFileSync(f.file, text().replace('Hello.', 'Good day.'));
+  p.$('.rv-send').click();
+  await p.settled();
+  assert.match(text(), /^Good day\.\n\nGoodbye\.\n~m \[ \] Too soon\.$/m, 'the other is taken');
+  assert.equal(held(p).length, 1);
+  assert.match(held(p)[0], /^A lovely line\. \| The line an aside is under has changed.*“Hello\.”/);
+  assert.match(p.said(), /^1 aside wasn’t taken: .* at the end of the page/);
+  assert.equal(p.$('.rv-see').hidden, false);
+  assert.ok(![...p.window.document.querySelectorAll('.gm-aside-cell')].some((c) => /A lovely line/.test(c.textContent)), 'it isn\'t drawn as if it were there');
+  // Opened twice again, it's still there, and isn't sent again.
+  const sends = link.posted.length;
+  const q = await openPage(await draw(), { fetch, storage: p.kept() });
+  const r = await openPage(await draw(), { fetch, storage: q.kept() });
+  assert.equal(link.posted.length, sends, 'nothing more to send');
+  assert.match(held(r)[0], /^A lovely line\./);
+  assert.match(r.said(), /1 aside not taken, kept at the end of the page\.$/);
+  // Written again under the line as it is, and the old one let go.
+  await r.write('A lovely line.', 'Good day.');
+  assert.equal(text().match(/A lovely line/g).length, 1);
+  r.$('.rv-drop').click();
+  assert.deepEqual(held(r), []);
+  const s = await openPage(await draw(), { fetch, storage: r.kept() });
+  assert.deepEqual(held(s), []);
+  assert.equal(text().match(/A lovely line/g).length, 1, 'taken once');
+  assert.equal(text().match(/Too soon/g).length, 1);
+  for (const x of [p, q, r, s]) await x.window.happyDOM.abort();
+});
+
+test('what a live page kept from older texts stays kept, and shown, while it can\'t be sent, and is taken once when it can (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch, link } = reaching(f);
+  const text = () => fs.readFileSync(f.file, 'utf8');
+  const edit = (from, to) => fs.writeFileSync(f.file, text().replace(from, to));
+  const p = await openPage(await draw(), { fetch });
+  link.down = true;
+  await p.write('One.', 'Hello.');
+  const pages = [p];
+  const again = async () => {
+    pages.push(await openPage(await draw(), { fetch, storage: pages.at(-1).kept() }));
+    return pages.at(-1);
+  };
+  edit('Goodbye.', 'Goodbye, then.');
+  // Offline still, then too many sent: kept each time, with the text each was written on.
+  let q = await again();
+  assert.deepEqual(held(q), ['One. | About “Hello.”']);
+  await q.write('Two.', 'Goodbye, then.');
+  edit('title: A story', 'title: The story');
+  link.down = false;
+  link.status = 429;
+  q = await again();
+  assert.deepEqual(held(q).map((h) => h.split(' |')[0]), ['One.', 'Two.']);
+  assert.match(q.said(), /too many have been sent for now.*kept here/);
+  assert.equal(keptBy(q).earlier.length, 2);
+  link.status = null;
+  q = await again();
+  assert.match(text(), /^Hello\.\n~m \[ \] One\.\n\nGoodbye, then\.\n~m \[ \] Two\.$/m);
+  assert.deepEqual(held(q), []);
+  assert.deepEqual(keptBy(q).earlier, []);
+  const sends = link.posted.length;
+  await again();
+  assert.equal(link.posted.length, sends, 'nothing more to send');
+  for (const x of pages) await x.window.happyDOM.abort();
+});
+
+test('a live page drawn from a text its reader has forgotten keeps what\'s written on it, saying to load it again (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch } = reaching(f);
+  const p = await openPage(await draw(), { fetch });
+  for (let i = 0; i < 51; i++) {
+    fs.writeFileSync(f.file, fs.readFileSync(f.file, 'utf8').replace(/Goodbye.*/, `Goodbye ${i}.`));
+    await draw();
+  }
+  await p.write('Which hello?', 'Hello.');
+  assert.match(held(p)[0], /^Which hello\? \| .*load it again$/);
+  const q = await openPage(await draw(), { fetch, storage: p.kept() });
+  assert.match(held(q)[0], /^Which hello\?/);
+  for (const x of [p, q]) await x.window.happyDOM.abort();
+});
+
+test('a send whose answer never came goes again when the page is opened again, and is taken once (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch } = reaching(f);
+  let drop = true;
+  const lossy = async (...args) => {
+    const res = await fetch(...args);
+    if (drop) throw new TypeError('The connection was lost');
+    return res;
+  };
+  const html = await draw();
+  const p = await openPage(html, { fetch: lossy });
+  await p.write('Which hello?', 'Hello.');
+  assert.match(p.said(), /kept here/);
+  drop = false;
+  // The same page, as a browser may show it from what it kept.
+  const q = await openPage(html, { fetch: lossy, storage: p.kept() });
+  assert.match(q.said(), /1 aside sent\.$/);
+  assert.equal(fs.readFileSync(f.file, 'utf8').match(/Which hello/g).length, 1);
+  for (const x of [p, q]) await x.window.happyDOM.abort();
+});
+
+test('an aside changed on a live page and refused goes back as it was, its new words kept (gh-344)', async () => {
+  const f = folder();
+  const { draw, fetch, link } = reaching(f);
+  const text = () => fs.readFileSync(f.file, 'utf8');
+  const p = await openPage(await draw(), { fetch });
+  await p.write('Which hello?', 'Hello.');
+  fs.writeFileSync(f.file, text().replace('Which hello?', 'Which hello, Maria?'));
+  await p.again('Which hello?', 'Which one of them?');
+  assert.match(held(p)[0], /^Which one of them\? \| .*has changed in the branch/);
+  assert.match(p.said(), /^1 change wasn’t taken/);
+  assert.ok([...p.window.document.querySelectorAll('.gm-aside-cell')].some((c) => /Which hello\?/.test(c.textContent)));
+  assert.match(text(), /Which hello, Maria\?/);
+  const sent = link.posted.length;
+  await p.write('Bye.', 'Goodbye.');
+  assert.equal(link.posted.length, sent + 1, 'only what\'s new');
+  assert.match(text(), /^~m \[ \] Bye\.$/m);
+  await p.window.happyDOM.abort();
+});
+
+test('a reply written to an aside while that\'s being sent is kept with it when it\'s refused (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch } = reaching(f);
+  let answer;
+  const slow = async (...args) => {
+    await new Promise((done) => { answer = done; });
+    return fetch(...args);
+  };
+  const p = await openPage(await draw(), { fetch: slow });
+  fs.writeFileSync(f.file, fs.readFileSync(f.file, 'utf8').replace('Hello.', 'Good day.'));
+  await p.write('Which hello?', 'Hello.');
+  p.$('.gm-aside-cell .gm-reply-add').click();
+  p.$('div.gm-composer textarea').value = 'The first?';
+  p.$('div.gm-composer button.gm-compose-write').click();
+  await p.settled();
+  answer();
+  await p.settled();
+  assert.deepEqual(held(p).map((h) => h.split(' |')[0]), ['Which hello?', 'The first?']);
+  assert.equal(p.$('.gm-aside-cell'), null, 'drawn without them');
+  assert.equal(keptBy(p).refused.length, 2);
+  await p.window.happyDOM.abort();
+});
+
+test('past its open-until, the live page shows what it never sent (gh-325)', async () => {
+  const f = folder();
+  const { draw, fetch, link } = reaching(f);
+  const p = await openPage(await draw(), { fetch });
+  link.down = true;
+  await p.write('Which hello?', 'Hello.');
+  fs.writeFileSync(f.file, fs.readFileSync(f.file, 'utf8').replace('live-until: 2026-11-24\n', 'live-until: 2026-11-24\nopen-until: 2026-11-23 06:00\n'));
+  const q = await openPage(await draw(), { fetch, storage: p.kept() });
+  assert.match(q.said(), /closed for asides.*1 aside not sent/);
+  assert.deepEqual(held(q), ['Which hello? | About “Hello.”']);
+  for (const x of [p, q]) await x.window.happyDOM.abort();
 });

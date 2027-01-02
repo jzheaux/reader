@@ -30,8 +30,10 @@
  * `review`), as it's the feature that knows its syntax.
  */
 
-import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, declareReviewer } from './write.js';
+import { writeAside, changeAside, removeAside, readAside, readAsides, partsOf, inVoice, keyIn, isWriter, declareReviewer } from './write.js';
+import { matched } from '../match.js';
 import { STYLES } from '../mark.js';
+import { hasImage } from '../source.js';
 
 // What an aside in a review may be, at most.
 export const LIMITS = { text: 2000, words: 200, lineText: 2000, topics: 16 };
@@ -77,7 +79,7 @@ export function textRefused(text) {
   if (CONTROL.test(text)) return 'its text has a control character in it';
   if (text.length > LIMITS.text) return `its text is longer than ${LIMITS.text} characters`;
   if (/<\/?[a-z!?]/i.test(text)) return 'its text has HTML in it';
-  if (/(?:^|[^\\])!\[/.test(text)) return 'its text has an image in it';
+  if (hasImage(text)) return 'its text has an image in it';
   for (const m of text.matchAll(/\]\(\s*<?([^)>]*)/g)) {
     if (/^(?:javascript|vbscript|data):/.test(destination(m[1]))) return 'its text links to a script';
   }
@@ -164,8 +166,11 @@ export function applyAsides(sent, changes, { together = false } = {}) {
         from = [line];
       } else now = writeAside(src, { line: at, alias, topics, words, nth, style, reply, box: !reply, apart: together, join: together && reply, text });
     } catch (err) {
-      // Said of the copy's lines, as the change is.
-      const why = String(err.message).replace(/\b(line) \d+/i, `$1 ${line}`);
+      // Said of the copy's lines, as the change is; or, to the reviewer, whose
+      // page shows no line numbers, of what's there.
+      const why = err.carriesOn
+        ? `You already have ${reply ? 'a reply at the end of this thread' : 'an aside about this line'}: press it to add to it`
+        : String(err.message).replace(/\b(line) \d+/i, `$1 ${line}`);
       throw new ReviewError(`${named(c)}: ${why}`, c.id);
     }
     const lines = c.kind === 'aside-delete' ? 0 : now.lines;
@@ -356,30 +361,7 @@ function pairsOf(a, b, could) {
   return out;
 }
 
-// Two texts' lines matched, as long a run in common as can be: for each
-// line of `a`, the line of `b` it is, or -1.
-function matched(a, b) {
-  const n = a.length;
-  const m = b.length;
-  if (n * m > 25e6) throw new ReviewError('The copy is too long to match against the branch');
-  const dp = new Uint32Array((n + 1) * (m + 1));
-  const at = (x, y) => x * (m + 1) + y;
-  for (let x = n - 1; x >= 0; x--) {
-    for (let y = m - 1; y >= 0; y--) {
-      dp[at(x, y)] = a[x] === b[y] ? dp[at(x + 1, y + 1)] + 1 : Math.max(dp[at(x + 1, y)], dp[at(x, y + 1)]);
-    }
-  }
-  const out = new Array(n).fill(-1);
-  for (let x = 0, y = 0; x < n && y < m;) {
-    if (a[x] === b[y]) {
-      out[x] = y;
-      x++;
-      y++;
-    } else if (dp[at(x + 1, y)] >= dp[at(x, y + 1)]) x++;
-    else y++;
-  }
-  return out;
-}
+const tooFar = () => { throw new ReviewError('The branch has changed too much since the copy was sent for its lines to be found'); };
 
 // An aside's line with its box as if it weren't ticked, as the writer may have ticked it since.
 const BOX = /^([ \t]*~(?!~)[^\s~[]*(?:\[(?:\\.|[^\]\\])*\](?:\{[^}\s]*\})?)?[ \t]+)\[[xX]\](?=\s|$)/;
@@ -399,7 +381,7 @@ const ASIDE_LINE = /^[ \t]*~(?!~~)/;
 export function insertAsides(current, exported, { blocks, edits = [], deletes = [] }, seen = current) {
   const eol = /\r\n/.test(current) ? '\r\n' : '\n';
   const sent = String(exported).split(/\r?\n/);
-  const map = matched(sent.map(unticked), String(seen).split(/\r?\n/).map(unticked));
+  const map = matched(sent.map(unticked), String(seen).split(/\r?\n/).map(unticked), tooFar);
   const quote = (l) => `“${sent[l]?.slice(0, 80)}”`;
   let src = String(current);
   const { parts } = partsOf(src);
@@ -454,7 +436,10 @@ export function extentOf(src, line) {
   return own.length ? own.at(-1).lines.at(-1) - line + 1 : 0;
 }
 
+/** The lines of `src` that are an aside's or a reply's, as the page reads them. */
+export const asideLines = (src) => new Set(partsOf(src).parts.flatMap((p) => p.lines));
+
 /** How many asides and replies in `src` are `alias`'s. */
 export const countAsides = (src, alias) => partsOf(src).parts.filter((p) => inVoice(p, alias)).length;
 
-export { keyIn, declareReviewer, readAside };
+export { keyIn, isWriter, declareReviewer, readAside };

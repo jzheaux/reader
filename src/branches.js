@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { frontMatter } from '../static/markdown.js';
 import { readModes } from './modes.js';
 import { besideOf } from './beside.js';
+import { closesAt } from './page.js';
 import { timeOf } from './pacing.js';
 
 /** The keys a branch has for itself, which a merge leaves out. */
@@ -36,7 +37,8 @@ const split = (text) => {
  * `text` with each of `entries`, `{ key: value }`, set in its front matter:
  * a key it has is written over, at its place; one it hasn't goes at its
  * end; and front matter is made, `---`, when there's none. A value of null
- * takes the key out.
+ * takes the key out. A key is found wherever it's read, indented too, and
+ * one written twice is left once, or not at all.
  */
 export function setKeys(text, entries) {
   const { lines, eol } = split(text);
@@ -46,20 +48,33 @@ export function setKeys(text, entries) {
   const open = m ? lines[0] : '---';
   const close = m ? lines[m.end - 1] : '---';
   const left = new Map(Object.entries(entries));
+  // Which of the lines have one of them (`entry` gives `mode x` for `mode` too, as a kind and its alias).
+  const at = new Map((m?.meta.entry(...left.keys()) ?? []).map((e) => [e.at - 1, e.key.toLowerCase()]).filter(([, k]) => left.has(k)));
   const out = [];
-  for (const l of inner) {
-    const k = /^([^\s:][^:]*?)[ \t]*:/.exec(l)?.[1]?.toLowerCase();
-    if (k != null && left.has(k)) {
-      const v = left.get(k);
-      left.delete(k);
-      if (v != null) out.push(`${k}: ${v}`);
-      continue;
-    }
-    out.push(l);
+  for (const [n, l] of inner.entries()) {
+    const k = at.get(n);
+    if (k == null) out.push(l);
+    else if (left.get(k) != null) out.push(`${k}: ${left.get(k)}`);
+    left.delete(k);
   }
   for (const [k, v] of left) if (v != null) out.push(`${k}: ${v}`);
   if (!out.length) return (m ? body : lines).join(eol);
   return [open, ...out, close, ...body].join(eol);
+}
+
+/** `text` with the keys `from` has for itself as a branch, each line of them as it's written there, after the line it was after, or at the end. */
+export function keepBranchKeys(text, from) {
+  const had = split(from).lines;
+  const own = (frontMatter(had)?.meta.entry(...BRANCH_KEYS) ?? []).filter((e) => BRANCH_KEYS.includes(e.key.toLowerCase()));
+  if (!own.length) return text;
+  const { lines, eol } = split(text);
+  const end = frontMatter(lines)?.end ?? 0;
+  const matter = end ? lines.slice(0, end) : ['---', '---'];
+  for (const { at, line } of own) {
+    const after = at === 1 ? 0 : matter.indexOf(had[at - 1], 1);
+    matter.splice(after < 0 ? matter.length - 1 : after + 1, 0, line);
+  }
+  return [...matter, ...lines.slice(end)].join(eol);
 }
 
 /** `text` without the keys a branch has for itself. */
@@ -148,16 +163,13 @@ export function liveOf(text, now = Date.now()) {
  */
 export function stateOf(text, { now = Date.now() } = {}) {
   const live = liveOf(text, now);
-  const written = frontMatter(split(text).lines)?.meta?.['open-until'];
-  const said = { openUntil: typeof written === 'string' ? written.trim() : null, liveUntil: live?.until ?? null };
+  const written = frontMatter(split(text).lines)?.meta.entry('open-until')[0]?.value;
+  const said = { openUntil: written ?? null, liveUntil: live?.until ?? null };
   if (!live) return { state: null, why: 'it has no live-until', ...said };
   if (!live.live) return live.at != null && now >= live.at && modesOf(text) ? { state: 'closed', why: live.why, ...said } : { state: null, why: live.why, ...said };
   const closes = openUntilOf(text);
   return { state: closes != null && now >= closes ? 'read-only' : 'open', why: null, ...said };
 }
 
-/** When `text`'s `open-until:` closes it, in ms, or null. */
-export function openUntilOf(text) {
-  const v = frontMatter(split(text).lines)?.meta?.['open-until'];
-  return typeof v === 'string' ? untilTime(v) : null;
-}
+/** When `text`'s `open-until:` closes it, in ms, as the page says it does (src/page.js), or null. */
+export const openUntilOf = (text) => closesAt(frontMatter(split(text).lines)?.meta);

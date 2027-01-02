@@ -101,3 +101,13 @@ test("a box opening a list item stays its first child, and a line of one line is
 test('without lines, nothing is marked', () => {
   assert.equal(page(DOC, false).querySelector('span[data-line]'), null);
 });
+
+test('each line of a callout finds its own, under the line that names it', () => {
+  const div = page('Before.\n\n> [!TIP]\n> tip one\n> tip two, `in\n> code`, on\n>\n> tip five\n\n> [!NOTE]\n> alone\n');
+  for (const [words, line] of [['Before', 0], ['Tip', 2], ['tip one', 3], ['tip two', 4], [', on', 5], ['tip five', 7], ['Note', 9], ['alone', 10]]) {
+    assert.equal(clickOn(div, words), line, words);
+  }
+  // An aside under one of its lines is beside all of it, as it was.
+  const { body } = render('> [!TIP]\n> tip one\n~ Is it?\n> tip two\n');
+  assert.match(body, /<blockquote class="alert alert-tip">\n<p class="alert-title">.*<\/p>\n<p>tip one\ntip two<\/p>\n<\/blockquote>/);
+});

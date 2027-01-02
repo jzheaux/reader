@@ -52,7 +52,6 @@ const ROUTES = [
   ['POST', '/api/slides', { text: '' }],
   ['PUT', '/api/file', { path: 'new.md', text: '' }],
   ['POST', '/api/export', { path: 'note.md' }],
-  ['POST', '/api/review-copy/close'],
   ['POST', '/api/import'],
   ['POST', '/api/merge', { path: 'gone.md' }],
   ['POST', '/api/new', { name: '../x' }],

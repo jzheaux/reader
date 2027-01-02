@@ -39,8 +39,8 @@ $ reader ~/Documents/notes
 Opens <http://127.0.0.1:8734/>. `Ctrl-C` stops it. Nothing leaves your machine.
 
 Run it again on another directory and that one gets the next free ports
-(8736, and 8737 for its preview; then 8738, …), so each directory has its own
-tab. `--port` asks for one port exactly.
+(8737, 8738 for its preview, and 8739 for its live pages; then 8740, …), so each
+directory has its own tab. `--port` asks for one port exactly.
 
 ## Options
 

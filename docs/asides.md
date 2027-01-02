@@ -261,12 +261,16 @@ known only by its colour.
 
 In Work and in Edit, an aside can be written from the page as well as typed in the source.
 Point beside a line, and your chip shows in the margin level with it, hollow, where your aside's chip will sit (a hollow `+` in your own voice, which has no chip).
+On a touch screen, tap the line to bring it.
+From the keyboard, Tab reaches it beside a heading, or a line with a link, a box or a field in it, and `↑` and `↓` take it from there to any line, saying each one to a screen reader; Enter presses it.
 Press it, and it fills in: the aside is written in place, in the margin, in the aside's own type, as it'll read.
 Type `#` for the topics the front matter declares, listed by name under what you're writing: the arrows choose one, and Enter or a click takes it, as a chip at the aside's head, with no `#` left in the text.
 Esc leaves a plain `#`, and a `#` no topic starts with, `#2` say, lists nothing.
 Select some words in the line first, and the aside is about them, `~[words]`, and the `#` list has the ways to mark them too, `circle` or `highlight` say.
 The paper airplane, **Write**, or leaving it writes the aside into the file under that line, as you'd have typed it, and so does ⌘↵ (Ctrl+Enter); Esc takes it away, and so does leaving it with nothing written.
 A thread's **Reply** writes a reply in it, `~~`, the same way, at the thread's end.
+What you're writing stays with its line, or its thread, as the page changes around it, in the source or on disk.
+If that line or thread goes, your words stay in the margin and say so: press beside another line to put them there, or Esc to let them go.
 Backspace at the start of the text takes off the last chip taken, and one undo takes the aside back out.
 
 Each one you've written has a pencil: an aside's at its thread's end, beside **Reply**, and a reply's after its last word.
@@ -281,10 +285,11 @@ A link, a box or a check in it still does what it does, and its chevron still fo
 From the keyboard, Tab goes down a thread as it shows, from the aside to the pencil on each reply of yours, then to its own beside **Reply**; to a screen reader they're **Edit your reply** and **Edit your aside**.
 
 In your own file, it's in your own voice, plain `~`, unless the front matter declares a reviewer by your first name, as git knows you (`git config user.name`): then it's written with their alias.
+It's your first name alone: if you're Josh, `reviewer j: Josh` is you, and `reviewer s: Josh Smith` is someone else, who can be sent a [review copy](exporting.md#a-review-copy).
 A reviewer's aside starts with a box, `~# [ ]`, as a thread to resolve; your own voice's is a note, and has none.
 A second aside about the same line, in the same voice, with no other aside or reply between, goes on as the next line of the one before it, as it would if you typed it under that one; its own box, if it would have one, is the first one's.
 A topic of its own, or words chosen, makes it an aside of its own.
-On a [review copy](exporting.md#a-review-copy) or a live page, it's refused instead, and says so.
+On a [review copy](exporting.md#a-review-copy) or a live page, it's refused instead, and says you have one there already, to press and add to.
 There, your own asides are the ones in your name, written on the page or sent from it before, and changing or deleting one goes back to the writer as writing one does; there's no undo there.
 A page past the time it's open until still takes an aside: it's about the record, and changes nothing in it.
 
@@ -304,9 +309,10 @@ Its [form](forms.md#sent-for-review), if it has one, is shown as it stands, its 
 
 A form to fill in says so too: `mode: filling` is for filling in its form and nothing else, as a survey is, with no asides; `mode: commenting, filling` is for both, and its byline says "Commenting and filling in".
 The words go in any order, with commas, spaces or `and` between them.
-A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why.
+A mode with any other word isn't one a reviewer works in, so a mistyped word such as `filing` doesn't quietly take the form away: the branch isn't sent, and its byline says why, as **Export** does.
 
 On the pages a reviewer opens, the columns are headed "Document" and "Comments", with "Write beside any line" under "Comments", so they know the margin is theirs from the start.
+Once the page is closed, or its copy sent back, that goes, as there's no more to write.
 `speaker:` and `listener:` in the front matter name them otherwise, such as `speaker: Instructions` for a worksheet.
 In `mode: filling`, where there's nothing to write in the margin, it has no heading.
 A thread's box is yours to tick, as resolving a thread is the writer's.
