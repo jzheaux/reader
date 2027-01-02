@@ -124,6 +124,16 @@ function wire() {
     else if (e.data?.type === 'address' && state.current && e.data.params && typeof e.data.params === 'object') writeAddress(state.current.path, e.data.params);
   });
 
+  // A key is the page's own while the page has the keyboard, and never comes
+  // here. One that does, on the frame itself, came as the keyboard was on its
+  // way back there from an edit (editing.js): Space and Tab are passed on,
+  // as Tab would go on to the source, and what's typed next go into it.
+  el.preview.addEventListener('keydown', (e) => {
+    if (![' ', 'Tab'].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    if (e.key === 'Tab' || !e.repeat) Frames.post(el.preview, { type: 'late', key: e.key, back: e.shiftKey });
+  });
+
   el.workBtn.addEventListener('click', () => setWorking(!state.working));
   wirePages();
   wireFit();

@@ -429,8 +429,26 @@
   const forget = () => { left = null; };
   document.addEventListener('focusin', forget);
   document.addEventListener('pointerdown', forget, true);
-  document.addEventListener('keydown', forget, true);
+  // A key that comes before the app has said the keyboard's back is for what
+  // had it, so that isn't forgotten; Space, which would press it, and Tab,
+  // which would go on from it, do once it's back. Space that comes just
+  // before the keyboard goes presses at once, as it's let go of too late to.
+  const PRESSED = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"]';
+  const missed = [];
+  document.addEventListener('keydown', (e) => {
+    if (!Preview.lent) return forget();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ' && !e.repeat && e.target.matches(PRESSED)) {
+      e.preventDefault();
+      e.target.click();
+    } else if ([' ', 'Tab'].includes(e.key) && e.target === document.body && left) {
+      e.preventDefault();
+      missed.push({ key: e.key, back: e.shiftKey });
+    }
+  }, true);
   function giveBack() {
+    Preview.lent = false;
+    const keys = missed.splice(0);
     if (!left) return;
     if (left.node.isConnected) {
       if (document.activeElement === document.body) left.node.focus({ preventScroll: true });
@@ -438,6 +456,20 @@
       refocus(left.place);
     }
     left = null;
+    keys.forEach(late);
+  }
+  /** What Space or Tab does to what has the keyboard, for one that missed it. */
+  function late({ key, back }) {
+    const on = document.activeElement;
+    if (!on || on === document.body) return;
+    if (key === ' ') {
+      if (on.matches(PRESSED)) on.click();
+      return;
+    }
+    // What's being typed in hears it first, as it may close by it, or take it.
+    if (!on.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: back, bubbles: true, cancelable: true }))) return;
+    const all = reachable();
+    all[all.indexOf(document.activeElement) + (back ? -1 : 1)]?.focus();
   }
 
   /** Puts a render in place: the page, its steps, its fit and its scroll. */
@@ -580,6 +612,8 @@
       follow(m.line);
     } else if (m.type === 'refocus') {
       giveBack();
+    } else if (m.type === 'late') {
+      late(m);
     } else if (m.type === 'tab') {
       tab(m.back, null);
     } else if (m.type === 'open-to') {
@@ -737,7 +771,7 @@
   ];
   const owns = (n, key) => Boolean(n.matches && OWN_KEYS.find(([is]) => n.matches(is))?.[1].includes(key));
 
-  /** What Tab reaches on a slide, in order: shown, and one radio button of a group. */
+  /** What Tab reaches on the page, in order: shown, and one radio button of a group. */
   function reachable() {
     return [...document.body.querySelectorAll(REACHABLE)].filter((n) => {
       if (n.tabIndex < 0 || n.disabled || n.closest('.step-hidden') || n.checkVisibility?.({ visibilityProperty: true }) === false) return false;

@@ -24,6 +24,13 @@
  *     earlier turn has written since the page was drawn, made from the line
  *     as its feature last knew it, is made on what that turn wrote.
  *
+ *     In Edit, one with `undo` has the app take the keyboard for a moment,
+ *     as the browser's undo is the editor's (app/editing.js), which would
+ *     end a press: while something's being pressed it waits till it's let go
+ *     of (`rested`), and what's asked for after it waits behind it. It goes
+ *     at once if the keyboard leaves the frame, or something else is asked
+ *     of the app.
+ *
  *     Just before they go up, `preview:sending` is sent to the document,
  *     for edits that follow from the turn's others to join them.
  *
@@ -117,6 +124,11 @@
  *     heard: a page drawn again in between would take what was pressed away
  *     from under it, and the press with it (gh-327).
  *
+ *   Preview.lent
+ *     Whether an edit has gone up that the app takes the keyboard for, and
+ *     it hasn't said yet that it's given it back: a key that comes to the
+ *     page meanwhile is for what had the keyboard (static/preview.js).
+ *
  *   Preview.lineNow(line, was)
  *     Which line `line` of `was`, the text an earlier page was drawn from,
  *     is of `Preview.source` now, or null when it's gone; without `was`, the
@@ -176,6 +188,11 @@
   const APP = (document.querySelector('meta[name="app"]')?.content ?? '').split(/\s+/).filter(Boolean);
   const ALONE = APP.length === 0;
   const up = (message) => {
+    // In the order asked: what's asked after an edit may leave the file the edit is of.
+    if (message.type !== 'scrolled') goNow();
+    tell(message);
+  };
+  const tell = (message) => {
     if (ALONE) window.dispatchEvent(new CustomEvent('preview:up', { detail: message }));
     else window.parent.postMessage(message, '*');
   };
@@ -208,8 +225,31 @@
     for (const e of edits) if (e.after.length !== e.to - e.from) added.push({ from: e.from, to: e.to, by: e.after.length - (e.to - e.from) });
     sent.push({ as: JSON.stringify(now), edits, opts, again, source: window.Preview.source });
     if (sent.length > 20) sent.shift();
-    up({ type: 'edit', edits: now, ...opts });
+    goUp({ type: 'edit', edits: now, ...opts });
   }
+  // Edits waiting for a press to end, in the order asked.
+  const waiting = [];
+  const LENT = 500;   // milliseconds, should the app never say the keyboard's given back
+  let lent = false;
+  let lending = 0;
+  const takes = (m) => Boolean(m.undo) && !ALONE && !window.Preview.running;
+  function goUp(m) {
+    if (!waiting.length && !(pressed && takes(m))) return go(m);
+    if (!waiting.length) window.Preview.rested(goNow);
+    waiting.push(m);
+  }
+  function goNow() {
+    for (const m of waiting.splice(0)) go(m);
+  }
+  function go(m) {
+    if (takes(m)) {
+      lent = true;
+      clearTimeout(lending);
+      lending = setTimeout(() => { lent = false; }, LENT);
+    }
+    tell(m);
+  }
+  window.addEventListener('blur', goNow);
   /** Edits the app refused, made again, once, where their lines are now, or else said to be refused. */
   function sendAgain() {
     const lines = window.Preview.source?.split(/\r?\n/) ?? [];
@@ -512,6 +552,12 @@
         v.removeEventListener('resize', say);
         v.removeEventListener('scroll', say);
       };
+    },
+    get lent() {
+      return lent;
+    },
+    set lent(on) {
+      lent = Boolean(on);
     },
     get workable() {
       return workable;
