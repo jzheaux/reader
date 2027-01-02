@@ -710,11 +710,25 @@ test('Space that comes while the app has the keyboard for an edit presses the bo
   assert.equal(p.box.checked, false, 'pressed once');
   p.box.click();
   // To the app, which passes it on; with the keyboard on nothing it presses, it's nothing.
-  p.send({ type: 'space' });
+  p.send({ type: 'late', key: ' ' });
   assert.equal(p.box.checked, false);
   p.box.blur();
-  p.send({ type: 'space' });
+  p.send({ type: 'late', key: ' ' });
   assert.equal(p.box.checked, false);
+});
+
+test('Tab that comes while the app has the keyboard for an edit goes on from the box it left, once it\'s back', async () => {
+  const p = asking();
+  const two = p.document.querySelectorAll('.task-box')[1];
+  p.box.focus();
+  await p.ask('now');
+  leave(p.window, p.box);
+  p.window.dispatchEvent(new p.window.Event('focus'));
+  assert.equal(p.key('Tab', 'keydown', p.document.body), false);
+  p.send({ type: 'refocus' });
+  assertElement(p.document.activeElement, two);
+  p.send({ type: 'late', key: 'Tab', back: true });
+  assertElement(p.document.activeElement, p.box, 'passed on by the app, and back with Shift');
 });
 
 test('Preview.flush sends the edits held so far, and the end of the turn sends nothing again', async () => {

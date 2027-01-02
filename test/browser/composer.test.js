@@ -235,8 +235,10 @@ for (const where of ['Edit', 'Work', 'live', 'copy']) {
     await p.page.keyboard.type('about two');
     await p.page.keyboard.press(TAB);
     await p.page.keyboard.press(TAB);
-    // Past the thread's own buttons and the field, to the box.
-    for (let i = 0; i < 6 && !(await p.body.evaluate(() => document.activeElement.type === 'checkbox')); i++) await p.page.keyboard.press(TAB);
+    // Past the thread's own buttons and the field, to the box. The app may have
+    // the keyboard for a moment, to write the aside: where it is shows after.
+    const at = () => p.body.evaluate(() => (document.activeElement === document.body ? null : document.activeElement.type ?? 'another'));
+    for (let i = 0; i < 6 && (await until(at)) !== 'checkbox'; i++) await p.page.keyboard.press(TAB);
     await sleep(80);
     await p.page.keyboard.press('Space', { delay: 80 });
     await sleep(700);
@@ -265,6 +267,26 @@ for (const where of ['Edit', 'Work']) {
       assert.equal(await box.isChecked(), true, `still, ${gap} ms after`);
       assert.equal(await p.body.evaluate(() => document.activeElement.type), 'checkbox', `the keyboard stays, ${gap} ms after`);
       assert.match(p.said(), /Your name:\n/, 'and nothing is typed elsewhere');
+      await p.page.context().close();
+    }
+  });
+}
+
+for (const where of ['Edit', 'Work']) {
+  test(`${where}: Tab at any moment after Tab leaves an aside goes on to the box, and never into the source`, { skip, timeout: 90000 }, async (t) => {
+    for (const gap of [0, 5, 10, 15, 20, 30, 60]) {
+      const p = await open(t, where);
+      await beside(p, 'Two: it was');
+      await p.page.keyboard.type('about two');
+      await p.page.keyboard.press(TAB);
+      await p.page.keyboard.press(TAB);
+      await sleep(gap);
+      await p.page.keyboard.press(TAB);
+      assert.ok(await until(() => /about two/.test(p.said())), `written, ${gap} ms after`);
+      await sleep(400);
+      assert.equal(await p.page.evaluate(() => document.activeElement.id), 'preview', `in the page, ${gap} ms after`);
+      assert.equal(await p.body.evaluate(() => document.activeElement.type), 'checkbox', `on the box, ${gap} ms after`);
+      assert.equal(p.said().replace('~j [ ] about two\n', ''), STORY.split('---\n').slice(2).join('---\n'), 'nothing else is written');
       await p.page.context().close();
     }
   });
