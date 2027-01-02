@@ -429,8 +429,27 @@
   const forget = () => { left = null; };
   document.addEventListener('focusin', forget);
   document.addEventListener('pointerdown', forget, true);
-  document.addEventListener('keydown', forget, true);
+  // A key that comes before the app has said the keyboard's back is for what
+  // had it, so that isn't forgotten; Space, which would press it, does once
+  // it's back. One that comes just before the keyboard goes presses at once,
+  // as it's let go of too late to.
+  const PRESSED = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"]';
+  let missed = false;
+  document.addEventListener('keydown', (e) => {
+    if (!Preview.lent) return forget();
+    if (e.key !== ' ' || e.repeat) return;
+    if (e.target.matches(PRESSED)) {
+      e.preventDefault();
+      e.target.click();
+    } else if (e.target === document.body && left) {
+      e.preventDefault();
+      missed = true;
+    }
+  }, true);
   function giveBack() {
+    Preview.lent = false;
+    const press = missed;
+    missed = false;
     if (!left) return;
     if (left.node.isConnected) {
       if (document.activeElement === document.body) left.node.focus({ preventScroll: true });
@@ -438,6 +457,12 @@
       refocus(left.place);
     }
     left = null;
+    if (press) pressSpace();
+  }
+  /** What Space does to what has the keyboard, for one that missed it. */
+  function pressSpace() {
+    const on = document.activeElement;
+    if (on?.matches(PRESSED)) on.click();
   }
 
   /** Puts a render in place: the page, its steps, its fit and its scroll. */
@@ -580,6 +605,8 @@
       follow(m.line);
     } else if (m.type === 'refocus') {
       giveBack();
+    } else if (m.type === 'space') {
+      pressSpace();
     } else if (m.type === 'tab') {
       tab(m.back, null);
     } else if (m.type === 'open-to') {

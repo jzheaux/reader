@@ -124,6 +124,16 @@ function wire() {
     else if (e.data?.type === 'address' && state.current && e.data.params && typeof e.data.params === 'object') writeAddress(state.current.path, e.data.params);
   });
 
+  // A key is the page's own while the page has the keyboard, and never comes
+  // here. One that does, on the frame itself, came as the keyboard was on its
+  // way back there from an edit (editing.js): Space is passed on, to press
+  // what it was for.
+  el.preview.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    Frames.post(el.preview, { type: 'space' });
+  });
+
   el.workBtn.addEventListener('click', () => setWorking(!state.working));
   wirePages();
   wireFit();

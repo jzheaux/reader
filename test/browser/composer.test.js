@@ -246,6 +246,30 @@ for (const where of ['Edit', 'Work', 'live', 'copy']) {
   });
 }
 
+// The aside is written through the editor, which takes the keyboard for a few
+// milliseconds: Space comes before, during and after that.
+for (const where of ['Edit', 'Work']) {
+  test(`${where}: Space at any moment after Tab leaves an aside ticks the box it's on`, { skip, timeout: 90000 }, async (t) => {
+    for (const gap of [0, 5, 10, 15, 20, 30, 60]) {
+      const p = await open(t, where);
+      await beside(p, 'Two: it was');
+      await p.page.keyboard.type('about two');
+      // Write, the field, then the box, none of them asked where the keyboard is, which would take time.
+      for (let i = 0; i < 3; i++) await p.page.keyboard.press(TAB);
+      await sleep(gap);
+      await p.page.keyboard.press('Space', { delay: 80 });
+      const box = p.on.locator('input[type=checkbox]').first();
+      assert.ok(await until(() => box.isChecked()), `ticked, ${gap} ms after`);
+      assert.ok(await until(() => /about two/.test(p.said()) && /- \[x\] A box/.test(p.said())), `written, ${gap} ms after: ${p.said()}`);
+      await sleep(400);
+      assert.equal(await box.isChecked(), true, `still, ${gap} ms after`);
+      assert.equal(await p.body.evaluate(() => document.activeElement.type), 'checkbox', `the keyboard stays, ${gap} ms after`);
+      assert.match(p.said(), /Your name:\n/, 'and nothing is typed elsewhere');
+      await p.page.context().close();
+    }
+  });
+}
+
 /** What a second program does to the file, and the window come back to. */
 async function onDisk(p, change) {
   fs.writeFileSync(file(p.name), change(fs.readFileSync(file(p.name), 'utf8')));

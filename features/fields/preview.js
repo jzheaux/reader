@@ -228,9 +228,15 @@
       window.addEventListener('focus', back, { once: true });
       setTimeout(() => window.removeEventListener('focus', back), MOMENT);
     };
-    // Leaving the frame shows as its own blur, straight after.
+    // Leaving the frame shows as its own blur, straight after. Gone on to
+    // something else on the page, as by Tab, it's that the keyboard goes back to.
+    const over = () => {
+      window.removeEventListener('blur', away);
+      document.removeEventListener('focusin', over);
+    };
     window.addEventListener('blur', away, { once: true });
-    setTimeout(() => window.removeEventListener('blur', away));
+    document.addEventListener('focusin', over);
+    setTimeout(over);
   }
 
   // A choice where the page can't be worked: a click on it, which Space and

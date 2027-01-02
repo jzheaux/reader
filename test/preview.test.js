@@ -644,6 +644,79 @@ test('edits of the same line in a turn, one from the line as drawn and one from 
   ]);
 });
 
+/** A box, and edits asked for: `ask` one, `key` a key down or up on `on`, `sent` what's gone up. */
+function asking(m = {}) {
+  const p = preview();
+  p.show(render('- [ ] one\n- [ ] two\n').body, m);
+  const box = p.document.querySelector('.task-box');
+  const ask = (words, opts = { undo: true }) => {
+    p.window.Preview.edit([{ from: 0, to: 1, before: ['- [ ] one'], after: [words] }], opts);
+    return settle();
+  };
+  const key = (k, type = 'keydown', on = box) => on.dispatchEvent(new p.window.KeyboardEvent(type, { key: k, bubbles: true, cancelable: true }));
+  const sent = () => p.posted.filter((e) => e.type === 'edit').map((e) => e.edits[0].after[0]);
+  return { ...p, box, ask, key, sent };
+}
+
+test('an edit the app takes the keyboard for waits while Space is held, and what\'s asked for after it waits behind it', async () => {
+  const p = asking();
+  p.key(' ');
+  await p.ask('first');
+  await p.ask('second', {});
+  assert.deepEqual(p.sent(), []);
+  p.key(' ', 'keyup');
+  await new Promise((r) => p.window.setTimeout(r, 5));
+  assert.deepEqual(p.sent(), ['first', 'second']);
+});
+
+test('an edit that\'s waiting goes at once as the keyboard leaves the frame, and before anything else asked of the app', async () => {
+  for (const go of [(p) => p.window.dispatchEvent(new p.window.Event('blur')), (p) => p.window.Preview.up({ type: 'follow', href: 'b.md' })]) {
+    const p = asking();
+    p.key(' ');
+    await p.ask('waiting');
+    assert.deepEqual(p.sent(), []);
+    go(p);
+    assert.deepEqual(p.sent(), ['waiting']);
+    assert.ok(!p.posted.some((e, i) => e.type === 'follow' && p.posted[i - 1].type !== 'edit'), 'the edit first');
+  }
+});
+
+test('an edit waits for no press in Work or on a slide, nor when it\'s not one to undo', async () => {
+  for (const [m, opts] of [[{ working: true }, { undo: true }], [{ deck: true }, { undo: true }], [{}, {}]]) {
+    const p = asking(m);
+    p.key(' ');
+    await p.ask('now', opts);
+    assert.deepEqual(p.sent(), ['now']);
+  }
+});
+
+test('Space that comes while the app has the keyboard for an edit presses the box it was for, once it\'s back', async () => {
+  // To the page, before the app says the keyboard's back.
+  const p = asking();
+  p.box.focus();
+  await p.ask('now');
+  leave(p.window, p.box);
+  p.window.dispatchEvent(new p.window.Event('focus'));
+  assert.equal(p.key(' ', 'keydown', p.document.body), false, 'the page isn\'t scrolled by it');
+  assert.equal(p.box.checked, false);
+  p.send({ type: 'refocus' });
+  assertElement(p.document.activeElement, p.box);
+  assert.equal(p.box.checked, true);
+  // To the box, the edit gone up and the keyboard about to go.
+  await p.ask('again');
+  assert.equal(p.key(' '), false);
+  assert.equal(p.box.checked, false);
+  p.send({ type: 'refocus' });
+  assert.equal(p.box.checked, false, 'pressed once');
+  p.box.click();
+  // To the app, which passes it on; with the keyboard on nothing it presses, it's nothing.
+  p.send({ type: 'space' });
+  assert.equal(p.box.checked, false);
+  p.box.blur();
+  p.send({ type: 'space' });
+  assert.equal(p.box.checked, false);
+});
+
 test('Preview.flush sends the edits held so far, and the end of the turn sends nothing again', async () => {
   const { window, posted } = frame('');
   run(window, 'static/preview-api.js');
