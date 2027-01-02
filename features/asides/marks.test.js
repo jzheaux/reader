@@ -135,3 +135,47 @@ test('an aside after a tabs block, or in none, is beside it whichever tab shows'
   const { body } = render(`${KEY}::: tabs\n+++ One\nthe quick brown fox\n:::\n~ all of it\n\nthe lazy dog\n~a[lazy] no tab\n`);
   assert.doesNotMatch(body, /data-in-tab/);
 });
+
+test('words in a table row are marked in any cell, in the line under the row', () => {
+  const key = '-----\nreviewer #: Josh\ntopic c: composer, circle\n-----\n\n';
+  const { body } = render(`${key}| Work | By |\n|---|---|\n| The Lark Ascending | its composer |\n~#[composer]{circle} Which one?\n`);
+  assert.deepEqual(marks(body).map(({ style, text }) => ({ style, text })), [{ style: 'circle', text: 'composer' }]);
+  assert.deepEqual(tied(body), [{ id: 'mk-1', words: 'composer' }]);
+  assert.match(body, /its <span class="mk mk-circle"[^>]*>composer<\/span>/);
+  assert.doesNotMatch(body, /mk-lost/);
+});
+
+test('words in the first cell of a table row, and in a header cell, are marked', () => {
+  const first = render(`${KEY}| Work | By |\n|---|---|\n| composer at work | someone |\n~a[composer] who?\n`).body;
+  assert.match(first, /<span class="mk mk-circle"[^>]*>composer<\/span> at work/);
+  const head = render(`${KEY}| Work | By |\n|---|---|\n~a[Work] which?\n| The Lark Ascending | its composer |\n`).body;
+  assert.match(head, /<th[^>]*>\s*<span class="mk mk-circle"[^>]*>Work<\/span>/);
+  assert.deepEqual(tied(head), [{ id: 'mk-1', words: 'Work' }]);
+});
+
+test('#2 in a table row counts across its cells, in row order', () => {
+  const { body } = render(`${KEY}| Work | By |\n|---|---|\n| the dog runs | the dog sleeps |\n~a[dog#2] the second\n`);
+  assert.deepEqual(marks(body).map((m) => m.text), ['dog']);
+  assert.match(body, /the <span class="mk mk-circle"[^>]*>dog<\/span> sleeps/);
+  assert.doesNotMatch(body, /<span class="mk mk-circle"[^>]*>dog<\/span> runs/);
+});
+
+test('words absent from the table row above are lost, with no mark', () => {
+  const { body } = render(`${KEY}| Work | By |\n|---|---|\n| The Lark Ascending | its composer |\n~a[slow] nope\n`);
+  assert.deepEqual(marks(body), []);
+  assert.deepEqual(tied(body), [{ id: undefined, words: 'slow?' }]);
+  assert.match(body, /class="mk-about mk-lost" title="Not found in the line above"/);
+});
+
+test('a brace mark in a table cell is the one an aside naming its words ties to', () => {
+  const { body } = render(`${KEY}| Work | By |\n|---|---|\n| The Lark Ascending | its [composer]{c} |\n~c[composer] Which one?\n`);
+  assert.deepEqual(marks(body), [{ id: 'mk-1', style: 'underline', color: 'var(--gm-key-6)', text: 'composer' }]);
+  assert.deepEqual(tied(body), [{ id: 'mk-1', words: 'composer' }]);
+});
+
+test('only whole words in a table cell count, and curly quotes match straight ones', () => {
+  const { body } = render(`${KEY}| Word | Words |\n|---|---|\n| there then the end | don’t stop |\n~a[the] a word\n~v[don't] quoted\n`);
+  assert.match(body, /then <span class="mk mk-circle"[^>]*>the<\/span> end/);
+  assert.match(body, /<span class="mk mk-highlight"[^>]*>don’t<\/span> stop/);
+  assert.doesNotMatch(render(`${KEY}| Word | By |\n|---|---|\n| there | someone |\n~a[the] no\n`).body, /class="mk /);
+});
