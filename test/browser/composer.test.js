@@ -233,14 +233,13 @@ for (const where of ['Edit', 'Work', 'live', 'copy']) {
     const p = await open(t, where);
     await beside(p, 'Two: it was');
     await p.page.keyboard.type('about two');
-    await p.page.keyboard.press(TAB);
-    await p.page.keyboard.press(TAB);
-    // Past the thread's own buttons and the field, to the box. The app may have
-    // the keyboard for a moment, to write the aside: where it is shows after.
-    const at = () => p.body.evaluate(() => (document.activeElement === document.body ? null : document.activeElement.type ?? 'another'));
-    for (let i = 0; i < 6 && (await until(at)) !== 'checkbox'; i++) await p.page.keyboard.press(TAB);
+    // Write, the field, then the box. Not Tab until it's seen there: one still
+    // on its way, as the aside is written, looks like none, and another goes past it.
+    for (let i = 0; i < 3; i++) await p.page.keyboard.press(TAB);
+    assert.ok(await until(() => p.body.evaluate(() => document.activeElement.type === 'checkbox')), 'Tab goes on to the box');
     await sleep(80);
     await p.page.keyboard.press('Space', { delay: 80 });
+    assert.ok(await until(() => p.on.locator('input[type=checkbox]').first().isChecked()), 'ticked');
     await sleep(700);
     assert.equal(await p.on.locator('input[type=checkbox]').first().isChecked(), true);
     assert.equal(await p.body.evaluate(() => document.activeElement.type), 'checkbox', 'and it keeps the keyboard');
