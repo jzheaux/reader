@@ -10,6 +10,16 @@ import { loadDeck, showSlide, closeDeck } from './deck.js';
 import { loadTree, drawTree } from './files.js';
 import { setSaveState, updateDirty, updateCounts, toast } from './status.js';
 
+/** A textarea uses LF. Compare like with like, and keep the file's line endings for the save. */
+export function loadText({ text, mtime }) {
+  state.eol = text.includes('\r\n') ? '\r\n' : '\n';
+  state.saved = text.replace(/\r\n?/g, '\n');
+  state.mtime = mtime;
+  el.editor.value = state.saved;
+}
+
+const forDisk = (text) => state.eol === '\n' ? text : text.replaceAll('\n', state.eol);
+
 let saveTimer = 0;
 export function scheduleSave(delay = AUTOSAVE_DELAY) {
   clearTimeout(saveTimer);
@@ -54,7 +64,7 @@ export async function doSave({ explicit, force }) {
   state.worked = false;
   try {
     const out = await api('PUT', '/api/file', {
-      path: cur.path, text, baseMtime: state.mtime, explicit, force, worked,
+      path: cur.path, text: forDisk(text), baseMtime: state.mtime, explicit, force, worked,
     });
     if (state.current?.path !== cur.path) return;
     saved(cur.path, text, out);
@@ -107,7 +117,7 @@ export function saveOnLeave() {
     method: 'PUT',
     keepalive: true,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path, text, baseMtime: state.mtime, worked: state.worked }),
+    body: JSON.stringify({ path, text: forDisk(text), baseMtime: state.mtime, worked: state.worked }),
   }).then((res) => (res.ok ? res.json() : null)).catch(() => null);
   state.saving = state.saving.then(() => sent).then((out) => {
     if (!out || state.current?.path !== path) return;
@@ -125,9 +135,7 @@ export async function reloadFromDisk() {
   if (state.current?.type !== 'md') return;
   const file = await api('GET', `/api/file?path=${encodeURIComponent(state.current.path)}`);
   const { selectionStart, selectionEnd, scrollTop } = el.editor;
-  state.saved = file.text;
-  state.mtime = file.mtime;
-  el.editor.value = file.text;
+  loadText(file);
   el.editor.setSelectionRange(selectionStart, selectionEnd);
   el.editor.scrollTop = scrollTop;
   setConflict(false);
