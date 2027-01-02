@@ -490,6 +490,13 @@ test('import refuses a copy the writer has closed, and a live page, which sends 
   }
 });
 
+test('import refuses a file that opens a copy\'s source over and over, without being held up', () => {
+  const { reviews: r } = folder();
+  const t0 = performance.now();
+  assert.throws(() => r.importCopy('<script type="application/json" id="reader-source">a'.repeat(100000)), /isn't a review copy/);
+  assert.ok(performance.now() - t0 < 2000);
+});
+
 test('import refuses what isn\'t a review copy sent back, or one that changes more than asides', async () => {
   const { dir, reviews: r } = folder();
   const { html } = await r.exportCopy('story.draft.md', { writer: 'Josh' });

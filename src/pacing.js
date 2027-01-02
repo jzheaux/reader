@@ -28,7 +28,7 @@
 const UNITS = { h: 3600, m: 60, s: 1 };
 const DURATION = /^(\d+(?:\.\d+)?)\s*(h|hours?|m|mins?|minutes?|s|secs?|seconds?)?$/i;
 const CLOCK_TIME = /^(\d+):([0-5]\d)$/;
-const DIRECTIVE = /^[ \t]*(at|time)[ \t]*:[ \t]*(.+?)[ \t]*$/i;
+const DIRECTIVE = /^[ \t]*(at|time)[ \t]*:(.+)$/i;
 const CLOCK = /\bclock(?:\s+should\s+read)?(?:\s+about)?\s*:?\s*(\d+:[0-5]\d)\b/i;
 
 /** `1.5m`, `90s`, `1h`, `50` (minutes) -> seconds, or null. */

@@ -23,7 +23,7 @@
 
 const KINDS = new Set(['up', 'down', 'left', 'right', 'fade', 'none']);
 const BACK = { up: 'down', down: 'up', left: 'right', right: 'left' };
-const DIRECTIVE = /^[ \t]*transition[ \t]*:[ \t]*(.+?)[ \t]*$/i;
+const DIRECTIVE = /^[ \t]*transition[ \t]*:(.+)$/i;
 
 /** `up`, `Fade`, `"none"` -> the transition, or null when it isn't one. */
 export function readTransition(value) {
