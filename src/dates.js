@@ -132,17 +132,20 @@ export function withDayInName(rel, day) {
   return rel.slice(0, rel.length - name.length) + name.slice(0, at) + day + name.slice(at + date.length);
 }
 
-const DATE_LINE = /^([ \t]*date[ \t]*:[ \t]*)(.*)$/i;
+const DATE_LINE = /^([ \t]*date[ \t]*:)(.*)$/i;
 
 /** A `date:` line as `{ before, quote, value, after }`, which make it up in turn but for the quote's closing; or null. */
 function dateLine(line) {
   const m = DATE_LINE.exec(line);
   if (!m) return null;
+  const blank = (i) => m[2][i] === ' ' || m[2][i] === '\t';
+  let from = 0;
+  while (blank(from)) from++;
   let end = m[2].length;
-  while (end > 0 && ' \t'.includes(m[2][end - 1])) end--;
-  const said = m[2].slice(0, end);
+  while (end > from && blank(end - 1)) end--;
+  const said = m[2].slice(from, end);
   const quoted = said.length > 1 && /["']/.test(said[0]) && said.at(-1) === said[0];
-  return { before: m[1], quote: quoted ? said[0] : '', value: quoted ? said.slice(1, -1) : said, after: m[2].slice(end) };
+  return { before: m[1] + m[2].slice(0, from), quote: quoted ? said[0] : '', value: quoted ? said.slice(1, -1) : said, after: m[2].slice(end) };
 }
 
 /**
