@@ -648,10 +648,14 @@ export function createReviews(content) {
      */
     importCopy(html) {
       const { Refused } = asides();
-      const m = /<script type="application\/json" id="reader-source">([\s\S]*?)<\/script>/.exec(String(html ?? ''));
+      // Not as one pattern, which a file that opens it over and over, and never closes it, holds up for minutes.
+      const text = String(html ?? '');
+      const OPENS = '<script type="application/json" id="reader-source">';
+      const from = text.indexOf(OPENS) + OPENS.length;
+      const end = from < OPENS.length ? -1 : text.indexOf('</script>', from);
       let source = null;
       try {
-        source = m && JSON.parse(m[1]);
+        source = end < 0 ? null : JSON.parse(text.slice(from, end));
       } catch {
         /* not one */
       }

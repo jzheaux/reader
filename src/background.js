@@ -26,8 +26,9 @@
 import { isColor } from '../features/names.js';
 import { escapeAttr } from '../features/source.js';
 
-const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)(?:[?#]\S*)?$/i;
-const DIRECTIVE = /^[ \t]*background[ \t]*:[ \t]*(.+?)[ \t]*$/i;
+// Of a name's last word, which is all a query or a fragment can be in.
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)(?:[?#]|$)/i;
+const DIRECTIVE = /^[ \t]*background[ \t]*:(.+)$/i;
 
 /**
  * `midnightblue`, `images/stars.jpg black`, `none` -> `{ color, image }`,
@@ -45,7 +46,7 @@ export function readBackground(value) {
     else rest.push(word);
   }
   const image = rest.join(' ');
-  if (image && !IMAGE.test(image)) return null;
+  if (image && !IMAGE.test(rest.at(-1))) return null;
   return { ...(color && { color }), ...(image && { image }) };
 }
 

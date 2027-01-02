@@ -132,7 +132,18 @@ export function withDayInName(rel, day) {
   return rel.slice(0, rel.length - name.length) + name.slice(0, at) + day + name.slice(at + date.length);
 }
 
-const DATE_LINE = /^([ \t]*date[ \t]*:[ \t]*)(["']?)(.*?)\2([ \t]*)$/i;
+const DATE_LINE = /^([ \t]*date[ \t]*:[ \t]*)(.*)$/i;
+
+/** A `date:` line as `{ before, quote, value, after }`, which make it up in turn but for the quote's closing; or null. */
+function dateLine(line) {
+  const m = DATE_LINE.exec(line);
+  if (!m) return null;
+  let end = m[2].length;
+  while (end > 0 && ' \t'.includes(m[2][end - 1])) end--;
+  const said = m[2].slice(0, end);
+  const quoted = said.length > 1 && /["']/.test(said[0]) && said.at(-1) === said[0];
+  return { before: m[1], quote: quoted ? said[0] : '', value: quoted ? said.slice(1, -1) : said, after: m[2].slice(end) };
+}
 
 /**
  * `text`, its `date:` in the front matter set to `day`, if it has one: a
@@ -153,10 +164,10 @@ export function withDate(text, day, moved = (line) => line) {
     if (!lines[n].trim()) continue;
     const indented = /^[ \t]/.test(lines[n]);
     if (!(under && indented)) {
-      const m = DATE_LINE.exec(lines[n]);
+      const m = dateLine(lines[n]);
       if (m && dated) {
-        const value = IN_MATTER.test(m[3]) ? day + m[3].slice(day.length) : day;
-        parts[n * 2] = m[1] + m[2] + value + m[2] + m[4];
+        const value = IN_MATTER.test(m.value) ? day + m.value.slice(day.length) : day;
+        parts[n * 2] = m.before + m.quote + value + m.quote + m.after;
       } else if (!m) parts[n * 2] = moved(lines[n]);
       under = !indented && /:[ \t]*$/.test(lines[n]);
     }
