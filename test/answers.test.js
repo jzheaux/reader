@@ -114,7 +114,7 @@ test('a line that starts with a ~ but isn\'t an aside is filled in as any other;
   const { live, send } = copyOf(html);
   const src = sourceOf(html);
   const take = (changes) => reviews.receive({ copy: id, base: live.base, changes }, send.token, { now: NOW });
-  const said = (l) => l.replace(']', ': Ana]');
+  const said = (l) => `${l.slice(0, -1)}: Ana]`;
   assert.equal(take(lines.map((l, i) => answer(src, l, said(l), `t${i}`, 'field'))).answers, 3);
   for (const l of lines) assert.ok(fs.readFileSync(file, 'utf8').includes(`\n${said(l)}\n`), l);
   assert.throws(() => take([answer(src, '~m [ ] Which', '~m [x] Which file?', 't8')]), /has nothing to fill in/);
